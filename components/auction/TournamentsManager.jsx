@@ -603,24 +603,28 @@ export default function TournamentsManager({ sport, initialTournaments = [], rol
                           className="btn btn-xs btn-outline-info rounded-pill px-2.5 py-1 text-xs fw-bold"
                           onClick={() => setForm((prev) => ({
                             ...prev,
+                            default_purse: DEFAULT_MENS_PURSE,
+                            max_bid_per_player: DEFAULT_MENS_MAX_BID,
                             max_squad_size: 12,
                             category_limits: { ...DEFAULT_MENS_CATEGORY_LIMITS },
                           }))}
-                          title="Apply Men's standard (U14:1, U17:2, U19:3, Open:4, Icon:2)"
+                          title="Apply Men's standard (Purse: ₹11,400 · Max Bid: ₹11,400 · 12 Players)"
                         >
-                          👨 Men&apos;s (12)
+                          👨 Men&apos;s (₹11,400)
                         </button>
                         <button
                           type="button"
                           className="btn btn-xs btn-outline-light rounded-pill px-2.5 py-1 text-xs fw-bold"
                           onClick={() => setForm((prev) => ({
                             ...prev,
+                            default_purse: DEFAULT_WOMENS_PURSE,
+                            max_bid_per_player: DEFAULT_WOMENS_MAX_BID,
                             max_squad_size: 12,
                             category_limits: { ...DEFAULT_WOMENS_CATEGORY_LIMITS },
                           }))}
-                          title="Apply Women's standard (U14:1, U17:5, U21:4, Open:2)"
+                          title="Apply Women's standard (Purse: ₹13,500 · Max Bid: ₹13,500 · 12 Players)"
                         >
-                          👩 Women&apos;s (12)
+                          👩 Women&apos;s (₹13,500)
                         </button>
                       </div>
                     </div>

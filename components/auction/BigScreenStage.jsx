@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   formatCategoryLabel,
   getCategoryBadgeClass,
+  getGenderBadge,
   formatCurrency,
   formatPositionLabel,
 } from '@/lib/sports-config';
@@ -204,6 +205,11 @@ export default function BigScreenStage({ initialData, tournament = null, tournam
                   <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(activePlayer?.player_category)}`}>
                     {formatCategoryLabel(activePlayer?.player_category)}
                   </span>
+                  {activePlayer?.gender && (
+                    <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(activePlayer.gender).badgeClass}`}>
+                      {getGenderBadge(activePlayer.gender).shortLabel}
+                    </span>
+                  )}
                   <span className="ms-auto text-white-50 text-xs font-monospace">
                     Lot #{activePlayer?.lot_number || 1}
                   </span>
@@ -306,6 +312,11 @@ export default function BigScreenStage({ initialData, tournament = null, tournam
                   <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(activePlayer?.player_category)}`}>
                     {formatCategoryLabel(activePlayer?.player_category)}
                   </span>
+                  {activePlayer?.gender && (
+                    <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${getGenderBadge(activePlayer.gender).badgeClass}`}>
+                      {getGenderBadge(activePlayer.gender).shortLabel}
+                    </span>
+                  )}
                   <span className="ms-auto text-white-50 small font-monospace">
                     Lot #{activePlayer?.lot_number || 1}
                   </span>

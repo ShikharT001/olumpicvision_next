@@ -2,7 +2,15 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { getSportPositions, getSportCategories, formatCategoryLabel, getCategoryBadgeClass } from '@/lib/sports-config';
+import {
+  getSportPositions,
+  getSportCategories,
+  formatCategoryLabel,
+  getCategoryBadgeClass,
+  getGenderBadge,
+  formatGenderLabel,
+  normalizeGender,
+} from '@/lib/sports-config';
 
 export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tournament = null, tournamentId: propTournamentId }) {
   const activeTournamentId = propTournamentId || tournament?.id || tournament?.slug;
@@ -14,7 +22,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState({ status: '', lot: '', position: '', category: '', search: '' });
+  const [filter, setFilter] = useState({ status: '', lot: '', position: '', category: '', gender: '', search: '' });
   const [editingPlayer, setEditingPlayer] = useState(null);
   const [editForm, setEditForm] = useState({
     playerno: '',
@@ -23,6 +31,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
     player_grade: '',
     photo_url: '',
     full_name: '',
+    gender: 'male',
     playing_position: '',
     player_category: '',
     team_name: '',
@@ -58,6 +67,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
     playerno: '',
     full_name: '',
     photo_url: '',
+    gender: 'male',
     playing_position: defaultPos,
     player_category: defaultCat,
     height_cm: '',
@@ -153,6 +163,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
     const getIdx = (keys) => headers.findIndex((h) => keys.includes(h));
 
     const nameIdx = getIdx(['full_name', 'name', 'player_name', 'player']);
+    const genderIdx = getIdx(['gender', 'sex', 'category_gender']);
     const posIdx = getIdx(['playing_position', 'position', 'pos']);
     const catIdx = getIdx(['player_category', 'category', 'cat']);
     const gradeIdx = getIdx(['player_grade', 'grade']);
@@ -177,6 +188,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
 
       rows.push({
         full_name: nameVal.trim(),
+        gender: genderIdx !== -1 && cols[genderIdx] ? normalizeGender(cols[genderIdx]) : 'male',
         playing_position: posIdx !== -1 && cols[posIdx] ? cols[posIdx].trim() : defaultPos,
         player_category: catIdx !== -1 && cols[catIdx] ? cols[catIdx].trim() : defaultCat,
         player_grade: gradeIdx !== -1 && cols[gradeIdx] ? cols[gradeIdx].trim() : 'Grade A',
@@ -216,9 +228,9 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
   };
 
   const downloadSampleCsv = () => {
-    const headers = 'full_name,playing_position,player_category,player_grade,base_price,lot_number,photo_url,height_cm,weight_kg,team_name,district';
-    const sampleRow1 = `Sample Marquee Star,${defaultPos},${defaultCat},Grade A,5000,1,https://images.unsplash.com/photo-1500648767791-00dcc994a43e,182,75,Olympic Club,Palghar`;
-    const sampleRow2 = `Rising Talent,${defaultPos},${defaultCat},Grade B,3000,2,,176,70,District Sports,Palghar`;
+    const headers = 'full_name,gender,playing_position,player_category,player_grade,base_price,lot_number,photo_url,height_cm,weight_kg,team_name,district';
+    const sampleRow1 = `Sample Marquee Star,male,${defaultPos},${defaultCat},Grade A,5000,1,https://images.unsplash.com/photo-1500648767791-00dcc994a43e,182,75,Olympic Club,Palghar`;
+    const sampleRow2 = `Rising Talent,female,${defaultPos},${defaultCat},Grade B,3000,2,,176,70,District Sports,Palghar`;
     const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent([headers, sampleRow1, sampleRow2].join('\n'));
     const link = document.createElement('a');
     link.setAttribute('href', csvContent);
@@ -414,6 +426,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
       player_grade: player.player_grade || 'Grade A',
       photo_url: player.photo_url || '',
       full_name: player.full_name || '',
+      gender: player.gender || 'male',
       playing_position: player.playing_position || defaultPos,
       player_category: player.player_category || defaultCat,
       team_name: player.team_name || '',
@@ -476,6 +489,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
     if (filter.lot && p.lot_number !== Number(filter.lot)) return false;
     if (filter.position && p.playing_position !== filter.position) return false;
     if (filter.category && p.player_category !== filter.category) return false;
+    if (filter.gender && normalizeGender(p.gender || 'male') !== normalizeGender(filter.gender)) return false;
     if (filter.search) {
       const term = filter.search.toLowerCase().replace('#', '').trim();
       return (
@@ -617,7 +631,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
       {/* Filter Toolbar */}
       <div className="auction-card p-3 mb-4">
         <div className="row g-2 align-items-center">
-          <div className="col-12 col-sm-4">
+          <div className="col-12 col-sm-3 col-md-3">
             <input
               type="text"
               className="form-control form-control-sm bg-dark text-white border-secondary"
@@ -625,6 +639,17 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
               value={filter.search}
               onChange={(e) => setFilter((prev) => ({ ...prev, search: e.target.value }))}
             />
+          </div>
+          <div className="col-6 col-sm-3 col-md-2">
+            <select
+              className="form-select form-select-sm bg-dark text-white border-secondary"
+              value={filter.gender}
+              onChange={(e) => setFilter((prev) => ({ ...prev, gender: e.target.value }))}
+            >
+              <option value="">All Genders (M/F)</option>
+              <option value="male">♂ Male Players</option>
+              <option value="female">♀ Female Players</option>
+            </select>
           </div>
           <div className="col-6 col-sm-3 col-md-2">
             <select
@@ -639,7 +664,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
               <option value="unsold">Unsold</option>
             </select>
           </div>
-          <div className="col-6 col-sm-3 col-md-2">
+          <div className="col-6 col-sm-3 col-md-1">
             <select
               className="form-select form-select-sm bg-dark text-white border-secondary"
               value={filter.lot}
@@ -679,11 +704,11 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
               ))}
             </select>
           </div>
-          <div className="col-6 col-sm-3 col-md-2 text-end">
+          <div className="col-12 col-sm-3 col-md-1 text-end">
             <button
               type="button"
-              className="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 text-xs"
-              onClick={() => setFilter({ status: '', lot: '', position: '', category: '', search: '' })}
+              className="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 text-xs w-100"
+              onClick={() => setFilter({ status: '', lot: '', position: '', category: '', gender: '', search: '' })}
             >
               Reset Filters
             </button>
@@ -753,9 +778,14 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                       </span>
                     </td>
                     <td>
-                      <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold d-inline-block mb-1 ${getCategoryBadgeClass(player.player_category)}`}>
-                        {formatCategoryLabel(player.player_category)}
-                      </span>
+                      <div className="d-flex flex-wrap align-items-center gap-1 mb-1">
+                        <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(player.player_category)}`}>
+                          {formatCategoryLabel(player.player_category)}
+                        </span>
+                        <span className={`badge px-1.5 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(player.gender).badgeClass}`}>
+                          {getGenderBadge(player.gender).shortLabel}
+                        </span>
+                      </div>
                       <span className="text-white-50 d-block text-xs">
                         {player.player_grade || 'Grade A'}
                       </span>
@@ -919,7 +949,18 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                 </div>
 
                 <div className="row g-2">
-                  <div className="col-6">
+                  <div className="col-4">
+                    <label className="form-label text-light small fw-bold mb-1">Gender</label>
+                    <select
+                      className="form-select"
+                      value={editForm.gender || 'male'}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, gender: e.target.value }))}
+                    >
+                      <option value="male">♂ Male</option>
+                      <option value="female">♀ Female</option>
+                    </select>
+                  </div>
+                  <div className="col-4">
                     <label className="form-label text-light small fw-bold mb-1">Playing Position</label>
                     <select
                       className="form-select"
@@ -933,7 +974,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                       ))}
                     </select>
                   </div>
-                  <div className="col-6">
+                  <div className="col-4">
                     <label className="form-label text-light small fw-bold mb-1">Category</label>
                     <select
                       className="form-select"
@@ -1166,7 +1207,18 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                   </div>
 
                   <div className="row g-2">
-                    <div className="col-6">
+                    <div className="col-4">
+                      <label className="form-label text-light small fw-bold mb-1">Gender</label>
+                      <select
+                        className="form-select"
+                        value={addForm.gender || 'male'}
+                        onChange={(e) => setAddForm((prev) => ({ ...prev, gender: e.target.value }))}
+                      >
+                        <option value="male">♂ Male</option>
+                        <option value="female">♀ Female</option>
+                      </select>
+                    </div>
+                    <div className="col-4">
                       <label className="form-label text-light small fw-bold mb-1">Playing Position</label>
                       <select
                         className="form-select"
@@ -1180,7 +1232,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                         ))}
                       </select>
                     </div>
-                    <div className="col-6">
+                    <div className="col-4">
                       <label className="form-label text-light small fw-bold mb-1">Category</label>
                       <select
                         className="form-select"

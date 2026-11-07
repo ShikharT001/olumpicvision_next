@@ -2,7 +2,19 @@
 
 import { useState, useEffect, useCallback, useTransition, useRef, useMemo } from 'react';
 import Link from 'next/link';
-import { normalizeCategory, formatCategoryLabel, getCategoryBadgeClass, getEffectiveCategoryLimits } from '@/lib/sports-config';
+import {
+  normalizeCategory,
+  formatCategoryLabel,
+  getCategoryBadgeClass,
+  getEffectiveCategoryLimits,
+  computeSquadReserveNeeded,
+  calculateMaxAffordableBid,
+  getSquadMinBaseTotal,
+  getGenderBadge,
+  formatGenderLabel,
+  formatRupees,
+  getMaxBidLimit,
+} from '@/lib/sports-config';
 import Top10LiveScreen from './Top10LiveScreen';
 
 // Web Audio API fanfare synthesizer for live sales
@@ -113,6 +125,22 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
   const [confirmSaleModal, setConfirmSaleModal] = useState(null);
   const [confirmUnsoldModal, setConfirmUnsoldModal] = useState(null);
   const [confirmUndoModal, setConfirmUndoModal] = useState(false);
+  const [undoType, setUndoType] = useState('auto'); // 'auto', 'bid', 'sale'
+  const [grantPurseModalOpen, setGrantPurseModalOpen] = useState(false);
+  const [grantPurseTeamId, setGrantPurseTeamId] = useState('ALL');
+  const [grantPurseAmount, setGrantPurseAmount] = useState(1000);
+  const [grantPurseReason, setGrantPurseReason] = useState('Unsold player round (Round 2) fund boost');
+  const [grantPurseLoading, setGrantPurseLoading] = useState(false);
+  const [grantPurseSuccess, setGrantPurseSuccess] = useState('');
+  const [grantPurseError, setGrantPurseError] = useState('');
+
+  const openGrantPurseModal = (preselectedTeamId = null) => {
+    setGrantPurseTeamId(preselectedTeamId || 'ALL');
+    setGrantPurseAmount(1000);
+    setGrantPurseError('');
+    setGrantPurseSuccess('');
+    setGrantPurseModalOpen(true);
+  };
   const [selectedIncrement, setSelectedIncrement] = useState(500);
   const [customBidInput, setCustomBidInput] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
@@ -352,6 +380,23 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
       return;
     }
 
+    // Check Squad Base Price Reserve Enforcement
+    const maxAffordable = calculateMaxAffordableBid(team, tournament, currentPlayer);
+    const reserveNeeded = computeSquadReserveNeeded(team, tournament, currentPlayer);
+    const totalSquadBase = getSquadMinBaseTotal(tournament, currentPlayer);
+
+    if (bidToPlace > maxAffordable) {
+      const slotsLeft = Math.max(0, maxSquad - squadCount - 1);
+      const remainingAfterBid = Math.max(0, remainingPurseNum - bidToPlace);
+      setError(
+        `Cannot place bid: Bid of ₹${bidToPlace.toLocaleString('en-IN')} exceeds maximum allowable limit of ₹${maxAffordable.toLocaleString('en-IN')}. ` +
+        `${team.team_name} would have only ₹${remainingAfterBid.toLocaleString('en-IN')} left, but must reserve at least ₹${reserveNeeded.toLocaleString('en-IN')} ` +
+        `to buy remaining ${slotsLeft} squad player(s) at base price (total squad requirement: ₹${totalSquadBase.toLocaleString('en-IN')}).`
+      );
+      setActionLoading(false);
+      return;
+    }
+
     // Validate category limits
     const playerCat = normalizeCategory(currentPlayer?.player_category);
     const effectiveLimits = getEffectiveCategoryLimits(team, tournament);
@@ -574,16 +619,17 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
     }
   };
 
-  // Undo Last Action — Request Modal
-  const requestUndo = async () => {
+  // Undo Last Action / Step — Request Modal
+  const requestUndo = async (type = 'auto') => {
     if (!(await ensureAdminUnlocked())) {
       setError('Admin authorization required. Enter admin passcode to unlock controls.');
       return;
     }
+    setUndoType(type);
     setConfirmUndoModal(true);
   };
 
-  // Undo Last Action — Execute
+  // Undo Last Action / Step — Execute
   const executeUndo = async () => {
     if (!(await ensureAdminUnlocked())) {
       setError('Admin authorization required. Enter admin passcode to unlock controls.');
@@ -592,13 +638,14 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
     setError('');
     setActionLoading(true);
     try {
+      const actionName = undoType === 'bid' ? 'undo_bid' : undoType === 'sale' ? 'undo_sale' : 'undo';
       const res = await fetch('/api/auction/hammer', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-admin-key': 'pdvladmin2026',
         },
-        body: JSON.stringify({ action: 'undo', tournamentId: activeTournamentId }),
+        body: JSON.stringify({ action: actionName, tournamentId: activeTournamentId }),
       });
       if (res.status === 401 || res.status === 403) {
         setUnlockModalOpen(true);
@@ -614,6 +661,45 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
       setError(err.message);
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const executeGrantPurse = async () => {
+    if (!isAdmin) return;
+    setGrantPurseError('');
+    setGrantPurseSuccess('');
+    setGrantPurseLoading(true);
+    try {
+      const isAll = grantPurseTeamId === 'ALL';
+      const res = await fetch('/api/auction/teams', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': 'pdvladmin2026',
+        },
+        body: JSON.stringify({
+          action: 'grant_purse',
+          tournamentId: activeTournamentId,
+          targetAll: isAll,
+          teamId: isAll ? null : grantPurseTeamId,
+          amount: Number(grantPurseAmount),
+          reason: grantPurseReason,
+        }),
+      });
+      const resData = await res.json();
+      if (!res.ok) throw new Error(resData.error || 'Failed to grant bidding funds');
+
+      setGrantPurseSuccess(resData.notification?.message || `Successfully granted ₹${Number(grantPurseAmount).toLocaleString('en-IN')}!`);
+      setActionMessage(resData.notification?.message || 'Bidding funds granted.');
+      fetchState();
+      setTimeout(() => {
+        setGrantPurseModalOpen(false);
+        setGrantPurseSuccess('');
+      }, 1500);
+    } catch (err) {
+      setGrantPurseError(err.message);
+    } finally {
+      setGrantPurseLoading(false);
     }
   };
 
@@ -1253,6 +1339,29 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                   <span>{isAdmin ? 'Change Player Queue' : 'Explore Player Queue'}</span>
                   <span className="badge bg-info text-dark rounded-pill">📋</span>
                 </button>
+                {isAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-warning rounded-pill px-2.5 py-1 fw-bold text-xs d-inline-flex align-items-center gap-1 shadow-sm"
+                      onClick={() => openGrantPurseModal()}
+                      title="Grant extra bidding budget to teams"
+                    >
+                      <span>💰</span>
+                      <span className="d-none d-md-inline">Grant Funds</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger rounded-pill px-2.5 py-1 fw-bold text-xs d-inline-flex align-items-center gap-1 shadow-sm"
+                      onClick={() => requestUndo('auto')}
+                      disabled={actionLoading}
+                      title="Revert back 1 step (undo accidental payment, sale, or bid)"
+                    >
+                      <span>↺</span>
+                      <span>Revert 1 Step</span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -1425,6 +1534,9 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                     <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(activePlayer.player_category)}`}>
                       {formatCategoryLabel(activePlayer.player_category)}
                     </span>
+                    <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(activePlayer.gender).badgeClass}`}>
+                      {getGenderBadge(activePlayer.gender).shortLabel}
+                    </span>
                     <span className="text-white-50 text-xs">Lot #{activePlayer.lot_number || 1}</span>
                   </div>
 
@@ -1508,6 +1620,18 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                   >
                     Browse Full Queue Drawer ☰
                   </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="btn btn-outline-warning rounded-pill px-3.5 py-2 fw-bold text-sm d-inline-flex align-items-center gap-1.5 shadow-sm"
+                      onClick={() => requestUndo('sale')}
+                      disabled={actionLoading}
+                      title="Undo the last sale or payment and restore the player back to the hammer podium"
+                    >
+                      <span>↺</span>
+                      <span>Revert Last Sale / Payment (1 Step Back)</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -1546,6 +1670,22 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                   )}
                 </div>
               </div>
+
+              {isAdmin && currentBid > 0 && (
+                <div className="mt-2 pt-2 border-top border-secondary border-opacity-25 d-flex align-items-center justify-content-between">
+                  <span className="text-secondary text-xs">Accidental bid?</span>
+                  <button
+                    type="button"
+                    className="btn btn-xs btn-outline-warning rounded-pill px-2.5 py-1 fw-bold text-xs shadow-sm d-inline-flex align-items-center gap-1"
+                    onClick={() => requestUndo('bid')}
+                    disabled={actionLoading}
+                    title="Revert back 1 bid step"
+                  >
+                    <span>↺</span>
+                    <span>Revert Bid (1 Step Back)</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Podium Gavel Action Bar */}
@@ -1661,12 +1801,13 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
 
                     <button
                       type="button"
-                      className="btn btn-sm btn-outline-secondary rounded-3 px-2.5 py-2 fw-semibold text-xs"
-                      onClick={requestUndo}
+                      className="btn btn-sm btn-warning text-dark rounded-3 px-3 py-2 fw-bold text-xs shadow-sm d-inline-flex align-items-center gap-1"
+                      onClick={() => requestUndo('auto')}
                       disabled={actionLoading}
-                      title="Undo last action"
+                      title="Revert back 1 step (undo last bid or sale/payment)"
                     >
-                      ↺ Undo
+                      <span>↺</span>
+                      <span>Revert 1 Step</span>
                     </button>
                   </>
                 ) : (
@@ -1774,6 +1915,10 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                   const hasPurse = remainingPurseNum >= bidAmountToPlace;
                   const isFull = squadCount >= maxSquad;
 
+                  const maxAffordable = calculateMaxAffordableBid(team, tournament, activePlayer);
+                  const reserveNeeded = computeSquadReserveNeeded(team, tournament, activePlayer);
+                  const isOverReserve = Boolean(activePlayer) && (bidAmountToPlace > maxAffordable);
+
                   const playerCat = normalizeCategory(activePlayer?.player_category);
                   const effectiveLimits = getEffectiveCategoryLimits(team, tournament);
                   const maxCatAllowed = activePlayer && effectiveLimits && effectiveLimits[playerCat] !== undefined ? Number(effectiveLimits[playerCat]) : null;
@@ -1786,10 +1931,10 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                     <div key={team.id} className="col-12 col-sm-6">
                       <button
                         type="button"
-                        className={`team-paddle-btn w-100 ${!isAdmin ? 'is-view-only' : ''} ${isHigh ? 'is-highest-bidder' : ''} ${!hasPurse || isFull || isCatFull ? 'opacity-75' : ''}`}
+                        className={`team-paddle-btn w-100 ${!isAdmin ? 'is-view-only' : ''} ${isHigh ? 'is-highest-bidder' : ''} ${!hasPurse || isFull || isCatFull || isOverReserve ? 'opacity-75' : ''}`}
                         style={{
                           '--team-color': team.primary_color || '#0d6efd',
-                          cursor: isCatFull ? 'not-allowed' : 'pointer',
+                          cursor: (isCatFull || isOverReserve) ? 'not-allowed' : 'pointer',
                           ...(isMyTeam
                             ? {
                                 border: '2px solid #06b6d4',
@@ -1806,6 +1951,8 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                             ? 'Bring a player to the podium first (click for instructions)'
                             : isCatFull
                             ? `Category limit reached: ${formatCategoryLabel(activePlayer.player_category)} (${currentCatCount}/${maxCatAllowed})`
+                            : isOverReserve
+                            ? `Max allowable bid is ₹${maxAffordable.toLocaleString('en-IN')} (must reserve ₹${reserveNeeded.toLocaleString('en-IN')} for remaining squad)`
                             : !hasPurse
                             ? `Purse insufficient (₹${remainingPurseNum.toLocaleString()} left)`
                             : isFull
@@ -1828,6 +1975,20 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                             )}
                           </div>
                           <div className="d-flex align-items-center gap-1">
+                            {isAdmin && (
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                className="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-40 px-1.5 py-0.5 rounded-pill text-xs fw-bold cursor-pointer"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openGrantPurseModal(team.id);
+                                }}
+                                title={`Grant extra funds to ${team.team_name}`}
+                              >
+                                +₹ Grant
+                              </span>
+                            )}
                             {activePlayer && maxCatAllowed !== null && (
                               <span
                                 className={`badge px-1.5 py-0.5 rounded-pill text-xs font-monospace ${
@@ -1853,6 +2014,19 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                             ₹{remainingPurseNum.toLocaleString()}
                           </span>
                         </div>
+
+                        <div className="d-flex align-items-center justify-content-between text-xs mt-0.5">
+                          <span className="text-white-50">Max Allowable:</span>
+                          <span className={`fw-bold font-monospace ${isOverReserve ? 'text-danger' : 'text-success'}`}>
+                            ₹{formatRupees(maxAffordable)}
+                          </span>
+                        </div>
+
+                        {isOverReserve && hasPurse && (
+                          <div className="text-warning small mt-1 fw-bold text-start" style={{ fontSize: '0.72rem' }}>
+                            ⚠️ Must reserve ₹{formatRupees(reserveNeeded)} for remaining squad
+                          </div>
+                        )}
 
                         {isAdmin ? (
                           <div className="mt-2 pt-1 border-top border-secondary border-opacity-15 d-flex align-items-center justify-content-between">
@@ -2464,7 +2638,7 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
         </div>
       )}
 
-      {/* CONFIRM UNDO MODAL */}
+      {/* CONFIRM UNDO / REVERT 1 STEP MODAL */}
       {confirmUndoModal && (
         <div
           className="modal show d-block auction-modal-overlay"
@@ -2473,28 +2647,51 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
           role="dialog"
           aria-modal="true"
         >
-          <div className="modal-dialog modal-sm modal-dialog-centered auction-modal-pop">
-            <div className="modal-content auction-card modal-confirm-card text-white p-4 text-center shadow-2xl">
-              <div className="fs-1 mb-2">↺</div>
-              <h5 className="fw-bold text-white mb-1 fs-6">Revert Last Action?</h5>
-              <p className="text-white-50 text-xs mb-3">
-                This will roll back the most recent auction sale or stage change.
-              </p>
+          <div className="modal-dialog modal-md modal-dialog-centered auction-modal-pop">
+            <div className="modal-content auction-card modal-confirm-card text-white p-4 text-center shadow-2xl border-warning">
+              <div className="fs-1 mb-2 text-warning">↺</div>
+              <h5 className="fw-bold text-white mb-2 fs-5">
+                {undoType === 'bid' || (undoType === 'auto' && activePlayer && currentBid > 0)
+                  ? 'Revert Latest Bid (1 Step Back)?'
+                  : 'Revert Last Sale / Payment?'}
+              </h5>
+              <div className="text-white-50 text-sm mb-3 text-start bg-black bg-opacity-40 p-3 rounded-3 border border-secondary border-opacity-25">
+                {undoType === 'bid' || (undoType === 'auto' && activePlayer && currentBid > 0) ? (
+                  <>
+                    <p className="mb-1 text-white">
+                      <strong>Current Bid to Revert:</strong> <span className="text-warning">₹{currentBid.toLocaleString('en-IN')}</span> by{' '}
+                      <span className="text-info">{highestTeam?.team_name || 'Bidding Team'}</span>
+                    </p>
+                    <p className="mb-0 text-secondary text-xs">
+                      This will cancel the most recent bid and step back to the previous bid amount and team (or reset to opening base price).
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mb-1 text-white">
+                      <strong>Undo Sale &amp; Refund Purse:</strong>
+                    </p>
+                    <p className="mb-0 text-secondary text-xs">
+                      This will roll back the most recent player sale, <strong>refund the purchase amount</strong> back to the winning team&apos;s remaining purse, and restore the player back onto the live hammer podium.
+                    </p>
+                  </>
+                )}
+              </div>
               <div className="d-flex align-items-center justify-content-center gap-2">
                 <button
                   type="button"
-                  className="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 text-xs"
+                  className="btn btn-sm btn-outline-secondary rounded-pill px-3.5 py-1.5 text-xs"
                   onClick={() => setConfirmUndoModal(false)}
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  className="btn btn-sm btn-danger rounded-pill px-3.5 py-1.5 fw-bold text-xs shadow"
+                  className="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-4 py-1.5 text-xs shadow"
                   disabled={actionLoading}
                   onClick={executeUndo}
                 >
-                  {actionLoading ? 'Reverting...' : 'Yes, Revert'}
+                  {actionLoading ? 'Reverting...' : 'Yes, Revert 1 Step'}
                 </button>
               </div>
             </div>
@@ -2716,6 +2913,18 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                 );
               })()}
 
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="btn btn-outline-warning rounded-pill px-4 py-2 fw-bold text-xs w-100 shadow mb-2 d-flex align-items-center justify-content-center gap-1.5"
+                  onClick={() => {
+                    setUnsoldModalData(null);
+                    openGrantPurseModal();
+                  }}
+                >
+                  <span>💰 Grant Extra Bidding Funds to Teams</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-danger rounded-pill px-4 py-2.5 fw-bold text-white text-xs w-100 shadow"
@@ -2723,6 +2932,178 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
               >
                 Acknowledge & Next Player ➔
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADMIN GRANT BIDDING FUNDS MODAL */}
+      {grantPurseModalOpen && (
+        <div
+          className="modal show d-block auction-modal-overlay"
+          data-bs-theme="dark"
+          tabIndex="-1"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="modal-dialog modal-md modal-dialog-centered auction-modal-pop">
+            <div className="modal-content auction-card text-white p-4 shadow-2xl border border-warning border-opacity-40">
+              <div className="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary border-opacity-30 pb-2">
+                <div className="d-flex align-items-center gap-2">
+                  <span className="fs-4">💰</span>
+                  <div>
+                    <h5 className="modal-title fw-black text-warning mb-0 fs-5">
+                      Grant Extra Bidding Funds
+                    </h5>
+                    <span className="text-secondary text-xs">
+                      Admin purse allocation for unsold rounds & team assistance
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-close btn-close-white"
+                  onClick={() => setGrantPurseModalOpen(false)}
+                  disabled={grantPurseLoading}
+                  aria-label="Close"
+                ></button>
+              </div>
+
+              {grantPurseError && (
+                <div className="alert alert-danger py-2 px-3 small border-0 mb-3 d-flex align-items-center gap-2">
+                  <span>⚠️</span>
+                  <span>{grantPurseError}</span>
+                </div>
+              )}
+
+              {grantPurseSuccess && (
+                <div className="alert alert-success py-2 px-3 small border-0 mb-3 d-flex align-items-center gap-2">
+                  <span>✓</span>
+                  <span>{grantPurseSuccess}</span>
+                </div>
+              )}
+
+              <div className="vstack gap-3">
+                {/* Target Team Selection */}
+                <div>
+                  <label className="form-label text-light small fw-bold mb-1">
+                    Select Target Team(s)
+                  </label>
+                  <select
+                    className="form-select bg-dark text-white border-secondary"
+                    value={grantPurseTeamId}
+                    onChange={(e) => setGrantPurseTeamId(e.target.value)}
+                    disabled={grantPurseLoading}
+                  >
+                    <option value="ALL">🌟 ALL Active Teams (Equal Allocation)</option>
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.team_name} ({t.team_code}) — Remaining: ₹{formatRupees(t.remaining_purse || 0)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Amount with Quick Presets */}
+                <div>
+                  <label className="form-label text-light small fw-bold mb-1 d-flex align-items-center justify-content-between">
+                    <span>Grant Amount (₹)</span>
+                    <span className="text-secondary text-xs">Limited Range: ₹100 – ₹20,000</span>
+                  </label>
+                  <div className="d-flex flex-wrap gap-1.5 mb-2">
+                    {[500, 1000, 1500, 2000, 3000, 5000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        className={`btn btn-xs rounded-pill px-2.5 py-1 text-xs fw-bold ${
+                          grantPurseAmount === amt ? 'btn-warning text-dark' : 'btn-outline-secondary text-light'
+                        }`}
+                        onClick={() => setGrantPurseAmount(amt)}
+                        disabled={grantPurseLoading}
+                      >
+                        +₹{amt.toLocaleString('en-IN')}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="input-group">
+                    <span className="input-group-text bg-dark text-warning border-secondary fw-bold">₹</span>
+                    <input
+                      type="number"
+                      min="100"
+                      max="20000"
+                      step="100"
+                      className="form-control font-monospace fw-bold"
+                      value={grantPurseAmount}
+                      onChange={(e) => setGrantPurseAmount(Math.max(0, Number(e.target.value)))}
+                      disabled={grantPurseLoading}
+                    />
+                  </div>
+                </div>
+
+                {/* Reason Selection */}
+                <div>
+                  <label className="form-label text-light small fw-bold mb-1">
+                    Reason / Purpose
+                  </label>
+                  <select
+                    className="form-select bg-dark text-white border-secondary mb-1.5"
+                    value={grantPurseReason}
+                    onChange={(e) => setGrantPurseReason(e.target.value)}
+                    disabled={grantPurseLoading}
+                  >
+                    <option value="Unsold player round (Round 2) fund boost">Unsold player round (Round 2) fund boost</option>
+                    <option value="Emergency squad completion budget">Emergency squad completion budget</option>
+                    <option value="Fair play budget equalization">Fair play budget equalization</option>
+                    <option value="Tie-breaker purse grant">Tie-breaker purse grant</option>
+                    <option value="Custom">Custom Reason (specified below)</option>
+                  </select>
+                  {grantPurseReason === 'Custom' && (
+                    <input
+                      type="text"
+                      className="form-control form-control-sm bg-dark text-white border-secondary mt-1"
+                      placeholder="Enter specific reason..."
+                      onChange={(e) => setGrantPurseReason(e.target.value)}
+                      disabled={grantPurseLoading}
+                    />
+                  )}
+                </div>
+
+                {/* Preview Box */}
+                <div className="p-2.5 rounded-3 bg-black bg-opacity-50 border border-secondary border-opacity-30 text-xs">
+                  <div className="d-flex align-items-center justify-content-between text-secondary mb-1">
+                    <span>Target:</span>
+                    <strong className="text-white">
+                      {grantPurseTeamId === 'ALL'
+                        ? `All ${teams.length} Teams`
+                        : teams.find((t) => t.id === grantPurseTeamId)?.team_name || 'Selected Team'}
+                    </strong>
+                  </div>
+                  <div className="d-flex align-items-center justify-content-between text-secondary">
+                    <span>Funds to Add:</span>
+                    <strong className="text-warning font-monospace fs-6">+₹{Number(grantPurseAmount || 0).toLocaleString('en-IN')}</strong>
+                  </div>
+                </div>
+
+                {/* Buttons */}
+                <div className="d-flex align-items-center justify-content-end gap-2 pt-2 border-top border-secondary border-opacity-25">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 text-xs"
+                    onClick={() => setGrantPurseModalOpen(false)}
+                    disabled={grantPurseLoading}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-warning text-dark rounded-pill px-4 py-1.5 fw-bold text-xs shadow d-flex align-items-center gap-1.5"
+                    onClick={executeGrantPurse}
+                    disabled={grantPurseLoading || !grantPurseAmount || grantPurseAmount <= 0}
+                  >
+                    {grantPurseLoading ? 'Granting Funds...' : '✓ Confirm & Grant Funds'}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

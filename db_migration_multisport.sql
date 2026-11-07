@@ -114,12 +114,15 @@ CREATE TABLE IF NOT EXISTS auction_players (
 
 ALTER TABLE auction_players ADD COLUMN IF NOT EXISTS tournament_id UUID REFERENCES auction_tournaments(id) ON DELETE SET NULL;
 ALTER TABLE auction_players ADD COLUMN IF NOT EXISTS sport_id VARCHAR(50) DEFAULT 'volleyball';
+ALTER TABLE auction_players ADD COLUMN IF NOT EXISTS gender VARCHAR(20) DEFAULT 'male';
 UPDATE auction_players SET tournament_id = '00000000-0000-0000-0000-000000000001' WHERE tournament_id IS NULL;
 UPDATE auction_players SET sport_id = 'volleyball' WHERE sport_id IS NULL;
+UPDATE auction_players SET gender = 'male' WHERE gender IS NULL;
 
 CREATE INDEX IF NOT EXISTS idx_auction_players_tournament ON auction_players(tournament_id);
 CREATE INDEX IF NOT EXISTS idx_auction_players_sport ON auction_players(sport_id);
 CREATE INDEX IF NOT EXISTS idx_auction_players_category ON auction_players(player_category);
+CREATE INDEX IF NOT EXISTS idx_auction_players_gender ON auction_players(gender);
 CREATE INDEX IF NOT EXISTS idx_auction_players_status ON auction_players(auction_status);
 CREATE INDEX IF NOT EXISTS idx_auction_players_team ON auction_players(sold_to_team_id);
 CREATE INDEX IF NOT EXISTS idx_auction_players_lot ON auction_players(lot_number);

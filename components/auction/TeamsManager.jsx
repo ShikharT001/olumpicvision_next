@@ -10,6 +10,10 @@ import {
   getEffectiveCategoryLimits,
   DEFAULT_MENS_CATEGORY_LIMITS,
   DEFAULT_WOMENS_CATEGORY_LIMITS,
+  DEFAULT_MENS_PURSE,
+  DEFAULT_MENS_MAX_BID,
+  DEFAULT_WOMENS_PURSE,
+  DEFAULT_WOMENS_MAX_BID,
 } from '@/lib/sports-config';
 
 const PRESET_COLORS = [
@@ -1423,11 +1427,15 @@ export default function TeamsManager({ initialTeams, tournament = null, tourname
                             onClick={() =>
                               setEditingTeam((prev) => ({
                                 ...prev,
+                                initial_purse: DEFAULT_MENS_PURSE,
+                                remaining_purse: DEFAULT_MENS_PURSE,
+                                max_bid_per_player: DEFAULT_MENS_MAX_BID,
                                 category_limits: { ...DEFAULT_MENS_CATEGORY_LIMITS },
                               }))
                             }
+                            title="Apply Men's standard (₹11,400 Purse · ₹11,400 Max Bid)"
                           >
-                            Men&apos;s (12)
+                            Men&apos;s (₹11,400)
                           </button>
                           <button
                             type="button"
@@ -1435,11 +1443,15 @@ export default function TeamsManager({ initialTeams, tournament = null, tourname
                             onClick={() =>
                               setEditingTeam((prev) => ({
                                 ...prev,
+                                initial_purse: DEFAULT_WOMENS_PURSE,
+                                remaining_purse: DEFAULT_WOMENS_PURSE,
+                                max_bid_per_player: DEFAULT_WOMENS_MAX_BID,
                                 category_limits: { ...DEFAULT_WOMENS_CATEGORY_LIMITS },
                               }))
                             }
+                            title="Apply Women's standard (₹13,500 Purse · ₹13,500 Max Bid)"
                           >
-                            Women&apos;s (12)
+                            Women&apos;s (₹13,500)
                           </button>
                         </div>
                       </div>

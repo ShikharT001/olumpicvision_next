@@ -22,8 +22,9 @@ export async function GET(request) {
     const category = searchParams.get('category') || searchParams.get('player_category');
     const sportId = searchParams.get('sportId') || searchParams.get('sport_id');
     const tournamentId = searchParams.get('tournamentId');
+    const gender = searchParams.get('gender');
 
-    const players = await getAuctionPlayers({ status, lot, position, category, sportId }, tournamentId);
+    const players = await getAuctionPlayers({ status, lot, position, category, sportId, gender }, tournamentId);
     return NextResponse.json({ players });
   } catch (err) {
     return NextResponse.json({ error: err.message || 'Failed to fetch players' }, { status: 500 });

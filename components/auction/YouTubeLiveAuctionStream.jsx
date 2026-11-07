@@ -6,6 +6,7 @@ import Top10LiveScreen from './Top10LiveScreen';
 import {
   formatCategoryLabel,
   getCategoryBadgeClass,
+  getGenderBadge,
   formatCurrency,
   formatPositionLabel,
 } from '@/lib/sports-config';
@@ -858,6 +859,11 @@ export default function YouTubeLiveAuctionStream({
                                 <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(activePlayer.player_category)}`}>
                                   {formatCategoryLabel(activePlayer.player_category)}
                                 </span>
+                                {activePlayer.gender && (
+                                  <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(activePlayer.gender).badgeClass}`}>
+                                    {getGenderBadge(activePlayer.gender).shortLabel}
+                                  </span>
+                                )}
                                 <span className="fw-bold text-info text-xs">
                                   {formatPositionLabel(activePlayer.playing_position)}
                                 </span>
@@ -1058,6 +1064,11 @@ export default function YouTubeLiveAuctionStream({
                                         <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(activePlayer.player_category)}`}>
                                           {formatCategoryLabel(activePlayer.player_category)}
                                         </span>
+                                        {activePlayer.gender && (
+                                          <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${getGenderBadge(activePlayer.gender).badgeClass}`}>
+                                            {getGenderBadge(activePlayer.gender).shortLabel}
+                                          </span>
+                                        )}
                                       </div>
 
                                       {/* Player Full Name (Large & Bold) */}
@@ -1767,6 +1778,11 @@ export default function YouTubeLiveAuctionStream({
                     <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(activePlayer.player_category)}`}>
                       {formatCategoryLabel(activePlayer.player_category)}
                     </span>
+                    {activePlayer.gender && (
+                      <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${getGenderBadge(activePlayer.gender).badgeClass}`}>
+                        {getGenderBadge(activePlayer.gender).shortLabel}
+                      </span>
+                    )}
                     <span className="badge bg-secondary bg-opacity-30 text-white-50 text-xs">
                       LOT #{activePlayer.lot_number || 1}
                     </span>

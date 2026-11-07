@@ -6,6 +6,7 @@ import {
   getCategoryBadgeClass,
   formatCurrency,
   formatPositionLabel,
+  getGenderBadge,
 } from '@/lib/sports-config';
 
 export default function Top10LiveScreen({
@@ -18,6 +19,7 @@ export default function Top10LiveScreen({
   isSplitView = false,
   isBigScreen = false,
 }) {
+  const [selectedGender, setSelectedGender] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
 
   const teams = data?.teams || [];
@@ -46,16 +48,23 @@ export default function Top10LiveScreen({
       });
   }, [teams]);
 
-  // Filter by category if selected
+  // Filter by gender and category if selected
   const filteredPlayers = useMemo(() => {
-    if (selectedCategory === 'all') return allSoldPlayers.slice(0, 10);
-    return allSoldPlayers
-      .filter((p) => {
+    let list = allSoldPlayers;
+    if (selectedGender !== 'all') {
+      list = list.filter((p) => {
+        const g = String(p.gender || 'male').toLowerCase();
+        return g === selectedGender;
+      });
+    }
+    if (selectedCategory !== 'all') {
+      list = list.filter((p) => {
         const cat = String(p.player_category || '').toLowerCase();
         return cat.includes(selectedCategory);
-      })
-      .slice(0, 10);
-  }, [allSoldPlayers, selectedCategory]);
+      });
+    }
+    return list.slice(0, 10);
+  }, [allSoldPlayers, selectedGender, selectedCategory]);
 
   const top10 = filteredPlayers;
   const top1Price = top10.length > 0 ? Number(top10[0]?.sold_price || 0) : 0;
@@ -90,9 +99,36 @@ export default function Top10LiveScreen({
         {/* If NOT big screen, show category filters or switcher */}
         {!isBigScreen && (
           <div className="d-flex flex-wrap align-items-center gap-2">
+            {/* Gender Filter Pills */}
             <div className="d-flex align-items-center gap-1 bg-black bg-opacity-50 p-1 rounded-pill border border-secondary border-opacity-30">
               {[
-                { key: 'all', label: `All (${allSoldPlayers.length})` },
+                { key: 'all', label: 'All Genders' },
+                { key: 'male', label: '♂ Men' },
+                { key: 'female', label: '♀ Women' },
+              ].map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  className={`btn btn-xs rounded-pill px-2.5 py-1 text-xs fw-bold transition-all ${
+                    selectedGender === g.key
+                      ? g.key === 'female'
+                        ? 'btn-danger text-white shadow-sm'
+                        : g.key === 'male'
+                        ? 'btn-info text-dark shadow-sm'
+                        : 'btn-warning text-dark shadow-sm'
+                      : 'btn-outline-secondary text-light border-0'
+                  }`}
+                  onClick={() => setSelectedGender(g.key)}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Category Filter Pills */}
+            <div className="d-flex align-items-center gap-1 bg-black bg-opacity-50 p-1 rounded-pill border border-secondary border-opacity-30">
+              {[
+                { key: 'all', label: `All Cats` },
                 { key: 'icon', label: '⭐ Icon' },
                 { key: 'open', label: '🏐 Open' },
                 { key: 'u19', label: '🔥 U19' },
@@ -250,11 +286,16 @@ export default function Top10LiveScreen({
                         </div>
                       </td>
 
-                      {/* Category */}
+                      {/* Category & Gender */}
                       <td className="py-2.5">
-                        <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${badgeCls}`}>
-                          {formatCategoryLabel(player.player_category)}
-                        </span>
+                        <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                          <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(player.gender).badgeClass}`}>
+                            {getGenderBadge(player.gender).label}
+                          </span>
+                          <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${badgeCls}`}>
+                            {formatCategoryLabel(player.player_category)}
+                          </span>
+                        </div>
                       </td>
 
                       {/* Winning Franchise */}

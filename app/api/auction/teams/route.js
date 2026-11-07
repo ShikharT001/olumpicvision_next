@@ -1,5 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getAuctionTeams, createAuctionTeam, updateAuctionTeam, deleteAuctionTeam, updateTournamentPools, seedTournamentDefaultTeams } from '@/lib/auction-db';
+import {
+  getAuctionTeams,
+  createAuctionTeam,
+  updateAuctionTeam,
+  deleteAuctionTeam,
+  updateTournamentPools,
+  seedTournamentDefaultTeams,
+  grantTeamPurse,
+} from '@/lib/auction-db';
 import { isAuctionAdmin } from '@/app/auction/actions';
 
 export const dynamic = 'force-dynamic';
@@ -39,6 +47,19 @@ export async function POST(request) {
       const { pools, poolAssignments } = body;
       const updatedTeams = await updateTournamentPools(tournamentId, pools || poolAssignments);
       return NextResponse.json({ success: true, teams: updatedTeams });
+    }
+
+    // Grant extra bidding purse (for unsold rounds / team assistance)
+    if (action === 'grant_purse') {
+      const { amount, reason, targetAll } = body;
+      const result = await grantTeamPurse({
+        tournamentId,
+        teamId,
+        amount: Number(amount),
+        reason: reason || 'Unsold player round fund boost',
+        targetAll: Boolean(targetAll),
+      });
+      return NextResponse.json(result);
     }
 
     // Delete team

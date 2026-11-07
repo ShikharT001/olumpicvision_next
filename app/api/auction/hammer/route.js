@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { advanceHammer, finalizeSale, markPlayerUnsold, undoLastAction, setStageView } from '@/lib/auction-db';
+import { advanceHammer, finalizeSale, markPlayerUnsold, undoLastAction, undoLastBid, undoLastSale, setStageView } from '@/lib/auction-db';
 import { isAuctionAdmin } from '@/app/auction/actions';
 
 export const dynamic = 'force-dynamic';
@@ -45,8 +45,27 @@ export async function POST(request) {
       return NextResponse.json(result);
     }
 
-    if (action === 'undo') {
+    if (action === 'undo_bid') {
+      const result = await undoLastBid(tournamentId);
+      if (!result.success) {
+        return NextResponse.json({ error: result.message || 'Failed to revert bid' }, { status: 400 });
+      }
+      return NextResponse.json(result);
+    }
+
+    if (action === 'undo_sale') {
+      const result = await undoLastSale(tournamentId);
+      if (!result.success) {
+        return NextResponse.json({ error: result.message || 'Failed to revert sale' }, { status: 400 });
+      }
+      return NextResponse.json(result);
+    }
+
+    if (action === 'undo' || action === 'revert_step') {
       const result = await undoLastAction(tournamentId);
+      if (!result.success) {
+        return NextResponse.json({ error: result.message || 'Failed to revert last step' }, { status: 400 });
+      }
       return NextResponse.json(result);
     }
 

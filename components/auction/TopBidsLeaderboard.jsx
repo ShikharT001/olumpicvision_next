@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { formatCategoryLabel, getCategoryBadgeClass } from '@/lib/sports-config';
+import { formatCategoryLabel, getCategoryBadgeClass, getGenderBadge } from '@/lib/sports-config';
 
 export default function TopBidsLeaderboard({ teams = [], tournament = null }) {
   // Aggregate and sort all sold players across all competing franchises
@@ -92,7 +92,10 @@ export default function TopBidsLeaderboard({ teams = [], tournament = null }) {
                   )}
                 </div>
                 <h4 className="fw-extrabold text-white mb-1 fs-6 text-truncate" title={top2.full_name}>{top2.full_name}</h4>
-                <div className="d-flex align-items-center justify-content-center gap-1.5 mb-2">
+                <div className="d-flex align-items-center justify-content-center gap-1.5 mb-2 flex-wrap">
+                  <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(top2.gender).badgeClass}`}>
+                    {getGenderBadge(top2.gender).label}
+                  </span>
                   <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(top2.player_category)}`}>
                     {formatCategoryLabel(top2.player_category)}
                   </span>
@@ -150,7 +153,10 @@ export default function TopBidsLeaderboard({ teams = [], tournament = null }) {
                 {top1.full_name}
               </h3>
 
-              <div className="d-flex align-items-center justify-content-center gap-1.5 mb-2.5">
+              <div className="d-flex align-items-center justify-content-center gap-1.5 mb-2.5 flex-wrap">
+                <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(top1.gender).badgeClass}`}>
+                  {getGenderBadge(top1.gender).label}
+                </span>
                 <span className={`badge px-2.5 py-0.5 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(top1.player_category)}`}>
                   {formatCategoryLabel(top1.player_category)}
                 </span>
@@ -211,7 +217,10 @@ export default function TopBidsLeaderboard({ teams = [], tournament = null }) {
                   )}
                 </div>
                 <h4 className="fw-extrabold text-white mb-1 fs-6 text-truncate" title={top3.full_name}>{top3.full_name}</h4>
-                <div className="d-flex align-items-center justify-content-center gap-1.5 mb-2">
+                <div className="d-flex align-items-center justify-content-center gap-1.5 mb-2 flex-wrap">
+                  <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(top3.gender).badgeClass}`}>
+                    {getGenderBadge(top3.gender).label}
+                  </span>
                   <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(top3.player_category)}`}>
                     {formatCategoryLabel(top3.player_category)}
                   </span>
@@ -339,11 +348,16 @@ export default function TopBidsLeaderboard({ teams = [], tournament = null }) {
                         </div>
                       </td>
 
-                      {/* Category */}
+                      {/* Category & Gender */}
                       <td>
-                        <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${badgeCls}`}>
-                          {formatCategoryLabel(player.player_category)}
-                        </span>
+                        <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                          <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(player.gender).badgeClass}`}>
+                            {getGenderBadge(player.gender).label}
+                          </span>
+                          <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${badgeCls}`}>
+                            {formatCategoryLabel(player.player_category)}
+                          </span>
+                        </div>
                       </td>
 
                       {/* Position */}

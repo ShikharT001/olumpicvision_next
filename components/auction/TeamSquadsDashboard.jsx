@@ -2,7 +2,17 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { formatRupees, normalizeCategory, formatCategoryLabel, getCategoryBadgeClass, getEffectiveCategoryLimits } from '@/lib/sports-config';
+import {
+  formatRupees,
+  normalizeCategory,
+  formatCategoryLabel,
+  getCategoryBadgeClass,
+  getEffectiveCategoryLimits,
+  getGenderBadge,
+  computeSquadReserveNeeded,
+  calculateMaxAffordableBid,
+  getSquadMinBaseTotal,
+} from '@/lib/sports-config';
 import TopBidsLeaderboard from './TopBidsLeaderboard';
 import TeamsPoolingWheel from './TeamsPoolingWheel';
 
@@ -644,12 +654,11 @@ export default function TeamSquadsDashboard({
             const maxSquad = focusedTeam.max_squad_size || 12;
             const slotsRemaining = Math.max(0, maxSquad - squadCount);
 
-            // Minimum bid increment for this tournament/sport
+            // Minimum bid increment and squad base reserve calculations
             const minBid = Number(tournament?.sportConfig?.minBidIncrement || 500);
-
-            // Calculate Max Single Bid Allowed (team must reserve minBid for all subsequent unfilled slots)
-            const reserveRequired = Math.max(0, (slotsRemaining - 1) * minBid);
-            const maxBidAllowed = Math.max(0, remainingPurse - reserveRequired);
+            const reserveRequired = computeSquadReserveNeeded(focusedTeam, tournament);
+            const maxBidAllowed = calculateMaxAffordableBid(focusedTeam, tournament);
+            const squadMinBase = getSquadMinBaseTotal(tournament);
 
             // Average spend per player
             const avgSpend = squadCount > 0 ? Math.round(spentPurse / squadCount) : 0;
@@ -771,7 +780,7 @@ export default function TeamSquadsDashboard({
                         ₹{maxBidAllowed.toLocaleString()}
                       </strong>
                       <span className="text-white-50 text-xs d-block mt-1">
-                        Reserves ₹{reserveRequired.toLocaleString()} for {slotsRemaining - 1} slots
+                        Reserves ₹{reserveRequired.toLocaleString()} (Min squad base ₹{squadMinBase.toLocaleString()})
                       </span>
                     </div>
                   </div>
@@ -915,9 +924,14 @@ export default function TeamSquadsDashboard({
                                   </div>
                                 </td>
                                 <td>
-                                  <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${badgeCls}`}>
-                                    {formatCategoryLabel(player.player_category)}
-                                  </span>
+                                  <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                                    <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(player.gender).badgeClass}`}>
+                                      {getGenderBadge(player.gender).label}
+                                    </span>
+                                    <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${badgeCls}`}>
+                                      {formatCategoryLabel(player.player_category)}
+                                    </span>
+                                  </div>
                                 </td>
                                 <td>
                                   <span className="badge bg-secondary bg-opacity-25 text-light text-capitalize px-2 py-0.5 rounded-pill text-xs">
