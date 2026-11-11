@@ -127,6 +127,9 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
   const [confirmUndoModal, setConfirmUndoModal] = useState(false);
   const [undoType, setUndoType] = useState('auto'); // 'auto', 'bid', 'sale'
   const [grantPurseModalOpen, setGrantPurseModalOpen] = useState(false);
+  const [purseModalTab, setPurseModalTab] = useState('set_limit'); // 'set_limit' | 'grant'
+  const [targetStartingLimit, setTargetStartingLimit] = useState(11400);
+  const [resetRemainingToLimit, setResetRemainingToLimit] = useState(true);
   const [grantPurseTeamId, setGrantPurseTeamId] = useState('ALL');
   const [grantPurseAmount, setGrantPurseAmount] = useState(1000);
   const [grantPurseReason, setGrantPurseReason] = useState('Unsold player round (Round 2) fund boost');
@@ -134,12 +137,20 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
   const [grantPurseSuccess, setGrantPurseSuccess] = useState('');
   const [grantPurseError, setGrantPurseError] = useState('');
 
-  const openGrantPurseModal = (preselectedTeamId = null) => {
+  const openGrantPurseModal = (preselectedTeamId = null, initialTab = 'grant') => {
     setGrantPurseTeamId(preselectedTeamId || 'ALL');
+    setPurseModalTab(initialTab);
+    const defaultLimit = Number(tournament?.default_purse || 11400);
+    setTargetStartingLimit(defaultLimit);
+    setResetRemainingToLimit(true);
     setGrantPurseAmount(1000);
     setGrantPurseError('');
     setGrantPurseSuccess('');
     setGrantPurseModalOpen(true);
+  };
+
+  const openPurseControlModal = (preselectedTeamId = null, initialTab = 'set_limit') => {
+    openGrantPurseModal(preselectedTeamId, initialTab);
   };
   const [selectedIncrement, setSelectedIncrement] = useState(500);
   const [customBidInput, setCustomBidInput] = useState('');
@@ -364,14 +375,6 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
     const maxSquad = Number(team.max_squad_size) || Number(tournament?.max_squad_size) || 12;
     const squadCount = Number(team.squad_count) || 0;
 
-    if (remainingPurseNum < bidToPlace) {
-      setError(
-        `Cannot place bid: ${team.team_name} has insufficient remaining purse (₹${remainingPurseNum.toLocaleString()} remaining for a bid of ₹${bidToPlace.toLocaleString()}).`
-      );
-      setActionLoading(false);
-      return;
-    }
-
     if (squadCount >= maxSquad) {
       setError(
         `Cannot place bid: ${team.team_name} has already reached the maximum squad limit of ${maxSquad} players.`
@@ -380,21 +383,12 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
       return;
     }
 
-    // Check Squad Base Price Reserve Enforcement
+    // Open Admin Authority: Do not block bids for price/purse/reserve limits
     const maxAffordable = calculateMaxAffordableBid(team, tournament, currentPlayer);
-    const reserveNeeded = computeSquadReserveNeeded(team, tournament, currentPlayer);
-    const totalSquadBase = getSquadMinBaseTotal(tournament, currentPlayer);
-
-    if (bidToPlace > maxAffordable) {
-      const slotsLeft = Math.max(0, maxSquad - squadCount - 1);
-      const remainingAfterBid = Math.max(0, remainingPurseNum - bidToPlace);
-      setError(
-        `Cannot place bid: Bid of ₹${bidToPlace.toLocaleString('en-IN')} exceeds maximum allowable limit of ₹${maxAffordable.toLocaleString('en-IN')}. ` +
-        `${team.team_name} would have only ₹${remainingAfterBid.toLocaleString('en-IN')} left, but must reserve at least ₹${reserveNeeded.toLocaleString('en-IN')} ` +
-        `to buy remaining ${slotsLeft} squad player(s) at base price (total squad requirement: ₹${totalSquadBase.toLocaleString('en-IN')}).`
-      );
-      setActionLoading(false);
-      return;
+    if (remainingPurseNum < bidToPlace) {
+      setActionMessage(`Notice: Admin Override — ${team.team_name} bid of ₹${bidToPlace.toLocaleString('en-IN')} exceeds remaining budget (₹${remainingPurseNum.toLocaleString('en-IN')} left).`);
+    } else if (bidToPlace > maxAffordable) {
+      setActionMessage(`Notice: Admin Override — ${team.team_name} bid of ₹${bidToPlace.toLocaleString('en-IN')} exceeds squad reserve guidelines.`);
     }
 
     // Validate category limits
@@ -691,6 +685,45 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
 
       setGrantPurseSuccess(resData.notification?.message || `Successfully granted ₹${Number(grantPurseAmount).toLocaleString('en-IN')}!`);
       setActionMessage(resData.notification?.message || 'Bidding funds granted.');
+      fetchState();
+      setTimeout(() => {
+        setGrantPurseModalOpen(false);
+        setGrantPurseSuccess('');
+      }, 1500);
+    } catch (err) {
+      setGrantPurseError(err.message);
+    } finally {
+      setGrantPurseLoading(false);
+    }
+  };
+
+  const executeSetTeamLimit = async () => {
+    if (!isAdmin) return;
+    setGrantPurseError('');
+    setGrantPurseSuccess('');
+    setGrantPurseLoading(true);
+    try {
+      const isAll = grantPurseTeamId === 'ALL';
+      const res = await fetch('/api/auction/teams', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': 'pdvladmin2026',
+        },
+        body: JSON.stringify({
+          action: 'set_team_limit',
+          tournamentId: activeTournamentId,
+          targetAll: isAll,
+          teamId: isAll ? null : grantPurseTeamId,
+          limitAmount: Number(targetStartingLimit),
+          resetRemaining: resetRemainingToLimit,
+        }),
+      });
+      const resData = await res.json();
+      if (!res.ok) throw new Error(resData.error || 'Failed to set team spending limit');
+
+      setGrantPurseSuccess(resData.notification?.message || `Successfully set limit to ₹${Number(targetStartingLimit).toLocaleString('en-IN')}!`);
+      setActionMessage(resData.notification?.message || 'Spending limit updated.');
       fetchState();
       setTimeout(() => {
         setGrantPurseModalOpen(false);
@@ -1344,11 +1377,11 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                     <button
                       type="button"
                       className="btn btn-sm btn-outline-warning rounded-pill px-2.5 py-1 fw-bold text-xs d-inline-flex align-items-center gap-1 shadow-sm"
-                      onClick={() => openGrantPurseModal()}
-                      title="Grant extra bidding budget to teams"
+                      onClick={() => openPurseControlModal(null, 'set_limit')}
+                      title="Set team budget limits or grant bidding funds"
                     >
-                      <span>💰</span>
-                      <span className="d-none d-md-inline">Grant Funds</span>
+                      <span>⚡</span>
+                      <span className="d-none d-md-inline">Set Limits / Funds</span>
                     </button>
                     <button
                       type="button"
@@ -1664,6 +1697,10 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                         {highestTeam.team_code}
                       </span>
                       <strong className="d-block text-white small mt-1">{highestTeam.team_name}</strong>
+                      <div className="d-flex align-items-center justify-content-end gap-2 text-xs font-monospace mt-0.5">
+                        <span className="text-info" style={{ fontSize: '0.72rem' }}>Base: ₹{formatRupees(highestTeam.remaining_base_purse ?? 11400)}</span>
+                        <span className="text-warning fw-bold" style={{ fontSize: '0.72rem' }}>Extra: ₹{formatRupees(highestTeam.remaining_extra_purse ?? 13600)}</span>
+                      </div>
                     </div>
                   ) : (
                     <span className="text-white-50 small fst-italic">Waiting for opening bid</span>
@@ -1931,10 +1968,10 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                     <div key={team.id} className="col-12 col-sm-6">
                       <button
                         type="button"
-                        className={`team-paddle-btn w-100 ${!isAdmin ? 'is-view-only' : ''} ${isHigh ? 'is-highest-bidder' : ''} ${!hasPurse || isFull || isCatFull || isOverReserve ? 'opacity-75' : ''}`}
+                        className={`team-paddle-btn w-100 ${!isAdmin ? 'is-view-only' : ''} ${isHigh ? 'is-highest-bidder' : ''} ${(!hasPurse || isFull || isCatFull || isOverReserve) && !isAdmin ? 'opacity-75' : ''}`}
                         style={{
                           '--team-color': team.primary_color || '#0d6efd',
-                          cursor: (isCatFull || isOverReserve) ? 'not-allowed' : 'pointer',
+                          cursor: isCatFull ? 'not-allowed' : 'pointer',
                           ...(isMyTeam
                             ? {
                                 border: '2px solid #06b6d4',
@@ -1952,9 +1989,9 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                             : isCatFull
                             ? `Category limit reached: ${formatCategoryLabel(activePlayer.player_category)} (${currentCatCount}/${maxCatAllowed})`
                             : isOverReserve
-                            ? `Max allowable bid is ₹${maxAffordable.toLocaleString('en-IN')} (must reserve ₹${reserveNeeded.toLocaleString('en-IN')} for remaining squad)`
+                            ? `Squad guideline ₹${maxAffordable.toLocaleString('en-IN')} (Click to place with Admin Override)`
                             : !hasPurse
-                            ? `Purse insufficient (₹${remainingPurseNum.toLocaleString()} left)`
+                            ? `Budget limit reached (₹${remainingPurseNum.toLocaleString()} remaining) — Click to place with Admin Authority`
                             : isFull
                             ? `Squad limit reached (${squadCount}/${maxSquad})`
                             : `Raise paddle: Place ₹${bidAmountToPlace.toLocaleString()} bid for ${team.team_name}`
@@ -2009,24 +2046,42 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                         </div>
 
                         <div className="d-flex align-items-center justify-content-between text-xs pt-1 border-top border-secondary border-opacity-20">
-                          <span className="text-white-50">Remaining Purse:</span>
-                          <span className={`fw-extrabold ${remainingPurseNum < 10000 ? 'text-danger' : 'text-success'}`}>
-                            ₹{remainingPurseNum.toLocaleString()}
+                          <span className="text-white-50">Total Purse:</span>
+                          <span className={`fw-extrabold ${remainingPurseNum <= 0 ? 'text-danger font-monospace' : remainingPurseNum < 5000 ? 'text-warning font-monospace' : 'text-success font-monospace'}`}>
+                            ₹{remainingPurseNum.toLocaleString()} {remainingPurseNum <= 0 ? '(Out of Limit)' : ''}
                           </span>
                         </div>
 
                         <div className="d-flex align-items-center justify-content-between text-xs mt-0.5">
-                          <span className="text-white-50">Max Allowable:</span>
-                          <span className={`fw-bold font-monospace ${isOverReserve ? 'text-danger' : 'text-success'}`}>
+                          <span className="text-info" style={{ fontSize: '0.7rem' }}>Base Pool (₹11.4k):</span>
+                          <span className="fw-bold font-monospace text-info">
+                            ₹{formatRupees(team.remaining_base_purse ?? 11400)}
+                          </span>
+                        </div>
+
+                        <div className="d-flex align-items-center justify-content-between text-xs mt-0.5">
+                          <span className="text-warning fw-semibold" style={{ fontSize: '0.7rem' }}>Extra Pool (₹13.6k):</span>
+                          <span className={`fw-black font-monospace ${Number(team.remaining_extra_purse ?? 13600) <= 0 ? 'text-danger' : 'text-warning'}`}>
+                            ₹{formatRupees(team.remaining_extra_purse ?? 13600)}
+                          </span>
+                        </div>
+
+                        <div className="d-flex align-items-center justify-content-between text-xs mt-0.5">
+                          <span className="text-white-50">Squad Guideline:</span>
+                          <span className={`fw-bold font-monospace ${isOverReserve ? 'text-warning' : 'text-success'}`}>
                             ₹{formatRupees(maxAffordable)}
                           </span>
                         </div>
 
-                        {isOverReserve && hasPurse && (
-                          <div className="text-warning small mt-1 fw-bold text-start" style={{ fontSize: '0.72rem' }}>
-                            ⚠️ Must reserve ₹{formatRupees(reserveNeeded)} for remaining squad
+                        {remainingPurseNum <= 0 ? (
+                          <div className="text-danger small mt-1 fw-bold text-start" style={{ fontSize: '0.72rem' }}>
+                            🛑 Team budget limit reached (Admin can override or increase limit)
                           </div>
-                        )}
+                        ) : isOverReserve && hasPurse ? (
+                          <div className="text-warning small mt-1 text-start" style={{ fontSize: '0.72rem' }}>
+                            ℹ️ Guideline reserve: ₹{formatRupees(reserveNeeded)} (Admin override allowed)
+                          </div>
+                        ) : null}
 
                         {isAdmin ? (
                           <div className="mt-2 pt-1 border-top border-secondary border-opacity-15 d-flex align-items-center justify-content-between">
@@ -2810,6 +2865,24 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                 </div>
               </div>
 
+              {/* Two-Tier Deduction Breakdown */}
+              <div className="p-2.5 rounded-3 bg-black bg-opacity-50 border border-secondary border-opacity-30 mb-3 text-start text-xs shadow-sm">
+                <div className="d-flex align-items-center justify-content-between text-info mb-1">
+                  <span>Base Price Cut (from ₹11,400 base pool):</span>
+                  <strong className="font-monospace">₹{Number(soldModalData.baseCut ?? soldModalData.basePrice ?? 0).toLocaleString()}</strong>
+                </div>
+                <div className="d-flex align-items-center justify-content-between text-warning mb-1">
+                  <span>Extra Bid Cut (from ₹13,600 extra pool):</span>
+                  <strong className="font-monospace">₹{Number(soldModalData.extraCut ?? 0).toLocaleString()}</strong>
+                </div>
+                <div className="d-flex align-items-center justify-content-between text-white-50 pt-1.5 border-top border-secondary border-opacity-20" style={{ fontSize: '0.72rem' }}>
+                  <span>Team Balances Left:</span>
+                  <span className="font-monospace text-light">
+                    Base: <strong className="text-info">₹{Number(soldModalData.teamRemainingBasePurse ?? 11400).toLocaleString()}</strong> · Extra: <strong className="text-warning">₹{Number(soldModalData.teamRemainingExtraPurse ?? 13600).toLocaleString()}</strong>
+                  </span>
+                </div>
+              </div>
+
               <div className="d-flex flex-column flex-sm-row gap-2">
                 <button
                   type="button"
@@ -2937,7 +3010,7 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
         </div>
       )}
 
-      {/* ADMIN GRANT BIDDING FUNDS MODAL */}
+      {/* ADMIN SET BUDGET LIMITS & GRANT FUNDS MODAL */}
       {grantPurseModalOpen && (
         <div
           className="modal show d-block auction-modal-overlay"
@@ -2950,13 +3023,15 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
             <div className="modal-content auction-card text-white p-4 shadow-2xl border border-warning border-opacity-40">
               <div className="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary border-opacity-30 pb-2">
                 <div className="d-flex align-items-center gap-2">
-                  <span className="fs-4">💰</span>
+                  <span className="fs-4">{purseModalTab === 'set_limit' ? '⚡' : '💰'}</span>
                   <div>
                     <h5 className="modal-title fw-black text-warning mb-0 fs-5">
-                      Grant Extra Bidding Funds
+                      {purseModalTab === 'set_limit' ? 'Set Team Budget Limits' : 'Grant Extra Bidding Funds'}
                     </h5>
                     <span className="text-secondary text-xs">
-                      Admin purse allocation for unsold rounds & team assistance
+                      {purseModalTab === 'set_limit'
+                        ? 'Set spending limits shown to teams from the start & enforce budget alerts'
+                        : 'Purse allocation for unsold rounds & team budget assistance'}
                     </span>
                   </div>
                 </div>
@@ -2967,6 +3042,34 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                   disabled={grantPurseLoading}
                   aria-label="Close"
                 ></button>
+              </div>
+
+              {/* Mode Switcher Tabs */}
+              <div className="d-flex align-items-center gap-2 mb-3 bg-black bg-opacity-40 p-1 rounded-pill border border-secondary border-opacity-30">
+                <button
+                  type="button"
+                  className={`btn btn-xs rounded-pill flex-fill py-1.5 text-xs fw-bold transition-all ${
+                    purseModalTab === 'set_limit'
+                      ? 'btn-warning text-dark shadow-sm'
+                      : 'btn-outline-secondary text-light border-0'
+                  }`}
+                  onClick={() => setPurseModalTab('set_limit')}
+                  disabled={grantPurseLoading}
+                >
+                  ⚡ Set Starting Limit (Budget)
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-xs rounded-pill flex-fill py-1.5 text-xs fw-bold transition-all ${
+                    purseModalTab === 'grant'
+                      ? 'btn-warning text-dark shadow-sm'
+                      : 'btn-outline-secondary text-light border-0'
+                  }`}
+                  onClick={() => setPurseModalTab('grant')}
+                  disabled={grantPurseLoading}
+                >
+                  💰 Grant Extra Funds (+₹)
+                </button>
               </div>
 
               {grantPurseError && (
@@ -2987,7 +3090,7 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                 {/* Target Team Selection */}
                 <div>
                   <label className="form-label text-light small fw-bold mb-1">
-                    Select Target Team(s)
+                    Select Target Franchise Team(s)
                   </label>
                   <select
                     className="form-select bg-dark text-white border-secondary"
@@ -2998,111 +3101,203 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                     <option value="ALL">🌟 ALL Active Teams (Equal Allocation)</option>
                     {teams.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.team_name} ({t.team_code}) — Remaining: ₹{formatRupees(t.remaining_purse || 0)}
+                        {t.team_name} ({t.team_code}) — Remaining: ₹{formatRupees(t.remaining_purse || 0)} · Limit: ₹{formatRupees(t.initial_purse || 0)}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {/* Amount with Quick Presets */}
-                <div>
-                  <label className="form-label text-light small fw-bold mb-1 d-flex align-items-center justify-content-between">
-                    <span>Grant Amount (₹)</span>
-                    <span className="text-secondary text-xs">Limited Range: ₹100 – ₹20,000</span>
-                  </label>
-                  <div className="d-flex flex-wrap gap-1.5 mb-2">
-                    {[500, 1000, 1500, 2000, 3000, 5000].map((amt) => (
+                {/* TAB 1: SET STARTING LIMIT */}
+                {purseModalTab === 'set_limit' ? (
+                  <>
+                    <div>
+                      <label className="form-label text-light small fw-bold mb-1 d-flex align-items-center justify-content-between">
+                        <span>Starting Spending Limit per Team (₹)</span>
+                        <span className="text-secondary text-xs">Shown to teams as their budget</span>
+                      </label>
+                      <div className="d-flex flex-wrap gap-1.5 mb-2">
+                        {[11400, 15000, 20000, 25000, 50000, 100000].map((amt) => (
+                          <button
+                            key={amt}
+                            type="button"
+                            className={`btn btn-xs rounded-pill px-2.5 py-1 text-xs fw-bold ${
+                              targetStartingLimit === amt ? 'btn-warning text-dark' : 'btn-outline-secondary text-light'
+                            }`}
+                            onClick={() => setTargetStartingLimit(amt)}
+                            disabled={grantPurseLoading}
+                          >
+                            ₹{amt.toLocaleString('en-IN')}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="input-group">
+                        <span className="input-group-text bg-dark text-warning border-secondary fw-bold">₹</span>
+                        <input
+                          type="number"
+                          min="1000"
+                          step="500"
+                          className="form-control font-monospace fw-bold"
+                          value={targetStartingLimit}
+                          onChange={(e) => setTargetStartingLimit(Math.max(0, Number(e.target.value)))}
+                          disabled={grantPurseLoading}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="form-check p-2.5 rounded-3 bg-black bg-opacity-30 border border-secondary border-opacity-25 ms-0">
+                      <input
+                        className="form-check-input ms-1 me-2"
+                        type="checkbox"
+                        id="resetRemainingCheck"
+                        checked={resetRemainingToLimit}
+                        onChange={(e) => setResetRemainingToLimit(e.target.checked)}
+                        disabled={grantPurseLoading}
+                      />
+                      <label className="form-check-label text-light small fw-semibold" htmlFor="resetRemainingCheck">
+                        Reset available remaining purse to match this new starting limit
+                        <span className="text-secondary text-xs d-block fw-normal">
+                          (Recommended when setting budget at auction start or resetting balances)
+                        </span>
+                      </label>
+                    </div>
+
+                    {/* Preview Box */}
+                    <div className="p-2.5 rounded-3 bg-black bg-opacity-50 border border-secondary border-opacity-30 text-xs">
+                      <div className="d-flex align-items-center justify-content-between text-secondary mb-1">
+                        <span>Target:</span>
+                        <strong className="text-white">
+                          {grantPurseTeamId === 'ALL'
+                            ? `All ${teams.length} Teams in Tournament`
+                            : teams.find((t) => t.id === grantPurseTeamId)?.team_name || 'Selected Team'}
+                        </strong>
+                      </div>
+                      <div className="d-flex align-items-center justify-content-between text-secondary">
+                        <span>New Spending Limit:</span>
+                        <strong className="text-warning font-monospace fs-6">₹{Number(targetStartingLimit || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
+
+                    {/* Buttons */}
+                    <div className="d-flex align-items-center justify-content-end gap-2 pt-2 border-top border-secondary border-opacity-25">
                       <button
-                        key={amt}
                         type="button"
-                        className={`btn btn-xs rounded-pill px-2.5 py-1 text-xs fw-bold ${
-                          grantPurseAmount === amt ? 'btn-warning text-dark' : 'btn-outline-secondary text-light'
-                        }`}
-                        onClick={() => setGrantPurseAmount(amt)}
+                        className="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 text-xs"
+                        onClick={() => setGrantPurseModalOpen(false)}
                         disabled={grantPurseLoading}
                       >
-                        +₹{amt.toLocaleString('en-IN')}
+                        Cancel
                       </button>
-                    ))}
-                  </div>
-                  <div className="input-group">
-                    <span className="input-group-text bg-dark text-warning border-secondary fw-bold">₹</span>
-                    <input
-                      type="number"
-                      min="100"
-                      max="20000"
-                      step="100"
-                      className="form-control font-monospace fw-bold"
-                      value={grantPurseAmount}
-                      onChange={(e) => setGrantPurseAmount(Math.max(0, Number(e.target.value)))}
-                      disabled={grantPurseLoading}
-                    />
-                  </div>
-                </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-warning text-dark rounded-pill px-4 py-1.5 fw-bold text-xs shadow d-flex align-items-center gap-1.5"
+                        onClick={executeSetTeamLimit}
+                        disabled={grantPurseLoading || !targetStartingLimit || targetStartingLimit <= 0}
+                      >
+                        {grantPurseLoading ? 'Setting Limit...' : '✓ Set Team Spending Limit'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* TAB 2: GRANT EXTRA FUNDS */}
+                    <div>
+                      <label className="form-label text-light small fw-bold mb-1 d-flex align-items-center justify-content-between">
+                        <span>Grant Amount to Add (₹)</span>
+                        <span className="text-secondary text-xs">Increases current purse</span>
+                      </label>
+                      <div className="d-flex flex-wrap gap-1.5 mb-2">
+                        {[500, 1000, 2000, 3000, 5000, 10000].map((amt) => (
+                          <button
+                            key={amt}
+                            type="button"
+                            className={`btn btn-xs rounded-pill px-2.5 py-1 text-xs fw-bold ${
+                              grantPurseAmount === amt ? 'btn-warning text-dark' : 'btn-outline-secondary text-light'
+                            }`}
+                            onClick={() => setGrantPurseAmount(amt)}
+                            disabled={grantPurseLoading}
+                          >
+                            +₹{amt.toLocaleString('en-IN')}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="input-group">
+                        <span className="input-group-text bg-dark text-warning border-secondary fw-bold">₹</span>
+                        <input
+                          type="number"
+                          min="100"
+                          step="100"
+                          className="form-control font-monospace fw-bold"
+                          value={grantPurseAmount}
+                          onChange={(e) => setGrantPurseAmount(Math.max(0, Number(e.target.value)))}
+                          disabled={grantPurseLoading}
+                        />
+                      </div>
+                    </div>
 
-                {/* Reason Selection */}
-                <div>
-                  <label className="form-label text-light small fw-bold mb-1">
-                    Reason / Purpose
-                  </label>
-                  <select
-                    className="form-select bg-dark text-white border-secondary mb-1.5"
-                    value={grantPurseReason}
-                    onChange={(e) => setGrantPurseReason(e.target.value)}
-                    disabled={grantPurseLoading}
-                  >
-                    <option value="Unsold player round (Round 2) fund boost">Unsold player round (Round 2) fund boost</option>
-                    <option value="Emergency squad completion budget">Emergency squad completion budget</option>
-                    <option value="Fair play budget equalization">Fair play budget equalization</option>
-                    <option value="Tie-breaker purse grant">Tie-breaker purse grant</option>
-                    <option value="Custom">Custom Reason (specified below)</option>
-                  </select>
-                  {grantPurseReason === 'Custom' && (
-                    <input
-                      type="text"
-                      className="form-control form-control-sm bg-dark text-white border-secondary mt-1"
-                      placeholder="Enter specific reason..."
-                      onChange={(e) => setGrantPurseReason(e.target.value)}
-                      disabled={grantPurseLoading}
-                    />
-                  )}
-                </div>
+                    <div>
+                      <label className="form-label text-light small fw-bold mb-1">
+                        Reason / Purpose
+                      </label>
+                      <select
+                        className="form-select bg-dark text-white border-secondary mb-1.5"
+                        value={grantPurseReason}
+                        onChange={(e) => setGrantPurseReason(e.target.value)}
+                        disabled={grantPurseLoading}
+                      >
+                        <option value="Unsold player round (Round 2) fund boost">Unsold player round (Round 2) fund boost</option>
+                        <option value="Emergency squad completion budget">Emergency squad completion budget</option>
+                        <option value="Fair play budget equalization">Fair play budget equalization</option>
+                        <option value="Tie-breaker purse grant">Tie-breaker purse grant</option>
+                        <option value="Custom">Custom Reason (specified below)</option>
+                      </select>
+                      {grantPurseReason === 'Custom' && (
+                        <input
+                          type="text"
+                          className="form-control form-control-sm bg-dark text-white border-secondary mt-1"
+                          placeholder="Enter specific reason..."
+                          onChange={(e) => setGrantPurseReason(e.target.value)}
+                          disabled={grantPurseLoading}
+                        />
+                      )}
+                    </div>
 
-                {/* Preview Box */}
-                <div className="p-2.5 rounded-3 bg-black bg-opacity-50 border border-secondary border-opacity-30 text-xs">
-                  <div className="d-flex align-items-center justify-content-between text-secondary mb-1">
-                    <span>Target:</span>
-                    <strong className="text-white">
-                      {grantPurseTeamId === 'ALL'
-                        ? `All ${teams.length} Teams`
-                        : teams.find((t) => t.id === grantPurseTeamId)?.team_name || 'Selected Team'}
-                    </strong>
-                  </div>
-                  <div className="d-flex align-items-center justify-content-between text-secondary">
-                    <span>Funds to Add:</span>
-                    <strong className="text-warning font-monospace fs-6">+₹{Number(grantPurseAmount || 0).toLocaleString('en-IN')}</strong>
-                  </div>
-                </div>
+                    {/* Preview Box */}
+                    <div className="p-2.5 rounded-3 bg-black bg-opacity-50 border border-secondary border-opacity-30 text-xs">
+                      <div className="d-flex align-items-center justify-content-between text-secondary mb-1">
+                        <span>Target:</span>
+                        <strong className="text-white">
+                          {grantPurseTeamId === 'ALL'
+                            ? `All ${teams.length} Teams`
+                            : teams.find((t) => t.id === grantPurseTeamId)?.team_name || 'Selected Team'}
+                        </strong>
+                      </div>
+                      <div className="d-flex align-items-center justify-content-between text-secondary">
+                        <span>Funds to Add:</span>
+                        <strong className="text-warning font-monospace fs-6">+₹{Number(grantPurseAmount || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
 
-                {/* Buttons */}
-                <div className="d-flex align-items-center justify-content-end gap-2 pt-2 border-top border-secondary border-opacity-25">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 text-xs"
-                    onClick={() => setGrantPurseModalOpen(false)}
-                    disabled={grantPurseLoading}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-warning text-dark rounded-pill px-4 py-1.5 fw-bold text-xs shadow d-flex align-items-center gap-1.5"
-                    onClick={executeGrantPurse}
-                    disabled={grantPurseLoading || !grantPurseAmount || grantPurseAmount <= 0}
-                  >
-                    {grantPurseLoading ? 'Granting Funds...' : '✓ Confirm & Grant Funds'}
-                  </button>
-                </div>
+                    {/* Buttons */}
+                    <div className="d-flex align-items-center justify-content-end gap-2 pt-2 border-top border-secondary border-opacity-25">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 text-xs"
+                        onClick={() => setGrantPurseModalOpen(false)}
+                        disabled={grantPurseLoading}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-warning text-dark rounded-pill px-4 py-1.5 fw-bold text-xs shadow d-flex align-items-center gap-1.5"
+                        onClick={executeGrantPurse}
+                        disabled={grantPurseLoading || !grantPurseAmount || grantPurseAmount <= 0}
+                      >
+                        {grantPurseLoading ? 'Granting Funds...' : '✓ Confirm & Grant Funds'}
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>

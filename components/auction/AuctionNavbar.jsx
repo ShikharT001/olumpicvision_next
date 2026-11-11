@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { logoutAuction } from '@/app/auction/actions';
+import TeamLimitAlertModal from './TeamLimitAlertModal';
 
 export default function AuctionNavbar({ role = 'team', tournament = null, team = null }) {
   const pathname = usePathname();
@@ -618,6 +619,14 @@ export default function AuctionNavbar({ role = 'team', tournament = null, team =
           </div>
         </div>
       )}
+
+      {/* Out of Limit Popup Notification for Teams & Viewers */}
+      <TeamLimitAlertModal
+        tournament={tournament}
+        tournamentId={tournamentId}
+        team={team}
+        role={role}
+      />
     </>
   );
 }

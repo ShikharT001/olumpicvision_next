@@ -11,6 +11,7 @@ import {
 } from '@/lib/sports-config';
 import Top10LiveScreen from './Top10LiveScreen';
 import TeamsPoolingWheel from './TeamsPoolingWheel';
+import TeamLimitAlertModal from './TeamLimitAlertModal';
 
 // Play synthesized fanfare using standard Web Audio API (no external files)
 function playFanfareSound() {
@@ -562,6 +563,14 @@ export default function BigScreenStage({ initialData, tournament = null, tournam
           </span>
         </div>
       )}
+
+      {/* Out of Limit Alert Notification for Big Screen Spectators */}
+      <TeamLimitAlertModal
+        tournament={tournament}
+        tournamentId={activeTournamentId}
+        teams={teams}
+        role="viewer"
+      />
     </div>
   );
 }

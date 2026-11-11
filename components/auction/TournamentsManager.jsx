@@ -507,19 +507,34 @@ export default function TournamentsManager({ sport, initialTournaments = [], rol
                   <div className="row g-3">
                     <div className="col-12 col-md-4">
                       <label className="form-label text-light small fw-bold mb-1">
-                        Starting Purse per Team (₹)
+                        Starting Limit / Purse per Team (₹)
                       </label>
-                      <div className="input-group">
+                      <div className="input-group mb-1.5">
                         <span className="input-group-text bg-dark text-warning border-secondary border-opacity-30 fw-bold">₹</span>
                         <input
                           type="number"
-                          step="1000"
+                          step="500"
                           className="form-control font-monospace"
                           value={form.default_purse}
                           onChange={(e) => setForm((prev) => ({ ...prev, default_purse: Number(e.target.value) }))}
                           required
                         />
                       </div>
+                      <div className="d-flex flex-wrap gap-1">
+                        {[11400, 15000, 25000, 50000, 100000].map((val) => (
+                          <button
+                            key={val}
+                            type="button"
+                            className={`btn btn-xs rounded-pill px-2 py-0.5 text-xs ${form.default_purse === val ? 'btn-warning text-dark' : 'btn-outline-secondary text-white-50'}`}
+                            onClick={() => setForm((prev) => ({ ...prev, default_purse: val }))}
+                          >
+                            ₹{val.toLocaleString('en-IN')}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="text-secondary text-xs d-block mt-1">
+                        Budget limit shown to teams. Teams get an out-of-limit alert once reached.
+                      </span>
                     </div>
 
                     <div className="col-12 col-md-4">

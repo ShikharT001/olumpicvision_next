@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import Top10LiveScreen from './Top10LiveScreen';
+import TeamLimitAlertModal from './TeamLimitAlertModal';
 import {
   formatCategoryLabel,
   getCategoryBadgeClass,
@@ -1385,6 +1386,24 @@ export default function YouTubeLiveAuctionStream({
                               </span>
                             </div>
 
+                            <div className="d-flex align-items-center justify-content-between text-xs mt-0.5">
+                              <span className="text-info" style={{ fontSize: '0.68rem' }}>
+                                Base Pool:
+                              </span>
+                              <span className="fw-bold font-monospace text-xs text-info" suppressHydrationWarning>
+                                ₹{formatCurrency(t.remaining_base_purse ?? 11400)}
+                              </span>
+                            </div>
+
+                            <div className="d-flex align-items-center justify-content-between text-xs mt-0.5">
+                              <span className="text-warning" style={{ fontSize: '0.68rem' }}>
+                                Extra Pool:
+                              </span>
+                              <span className={`fw-bold font-monospace text-xs ${Number(t.remaining_extra_purse ?? 13600) <= 0 ? 'text-danger' : 'text-warning'}`} suppressHydrationWarning>
+                                ₹{formatCurrency(t.remaining_extra_purse ?? 13600)}
+                              </span>
+                            </div>
+
                             {/* Purse Utilization Bar */}
                             <div className="progress mt-1.5" style={{ height: 4 }}>
                               <div
@@ -1930,7 +1949,7 @@ export default function YouTubeLiveAuctionStream({
                 </span>
                 {teams.map((t) => (
                   <span key={t.id}>
-                    🛡️ {t.team_code}: <strong>₹{formatCurrency(t.remaining_purse || 0)}</strong> ({t.squad_count || 0}/{t.max_squad_size || 12})
+                    🛡️ {t.team_code}: <strong>₹{formatCurrency(t.remaining_purse || 0)}</strong> (Extra: ₹{formatCurrency(t.remaining_extra_purse ?? 13600)} · {t.squad_count || 0}/{t.max_squad_size || 12})
                   </span>
                 ))}
                 <span>⚡ Real-Time YouTube Live Shooting Stream • Olympic Vision</span>
@@ -2055,6 +2074,14 @@ export default function YouTubeLiveAuctionStream({
           </div>
         </div>
       )}
+
+      {/* Out of Limit Alert Notification for YouTube Live Stream Viewers */}
+      <TeamLimitAlertModal
+        tournament={tournament}
+        tournamentId={activeTournamentId}
+        teams={teams}
+        role="viewer"
+      />
     </div>
   );
 }

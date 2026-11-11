@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
   formatRupees,
+  calculateTeamFinancials,
+  splitPurchaseAmount,
   normalizeCategory,
   formatCategoryLabel,
   getCategoryBadgeClass,
@@ -423,9 +425,10 @@ export default function TeamSquadsDashboard({
           {/* Teams Comparative Purse & Squad Overview Cards */}
           <div className="row g-4">
             {teams.map((team) => {
-              const initialPurse = Number(team.initial_purse || 100000);
-              const remainingPurse = Number(team.remaining_purse || 0);
-              const spentPurse = Math.max(0, initialPurse - remainingPurse);
+              const fin = calculateTeamFinancials(team);
+              const initialPurse = fin.initialTotalPurse;
+              const remainingPurse = fin.remainingPurse;
+              const spentPurse = fin.totalSpent;
               const percentSpent = Math.min(100, Math.round((spentPurse / initialPurse) * 100));
               const squad = team.squad || [];
               const squadCount = squad.length;
@@ -539,14 +542,26 @@ export default function TeamSquadsDashboard({
 
                         <div className="d-flex align-items-center justify-content-between mt-2.5 pt-1 border-top border-secondary border-opacity-15">
                           <div>
-                            <span className="text-white-50 text-xs d-block">Spent</span>
-                            <strong className="text-info text-xs font-monospace">₹{spentPurse.toLocaleString()}</strong>
+                            <span className="text-white-50 text-xs d-block">Total Spent</span>
+                            <strong className="text-white text-xs font-monospace">₹{spentPurse.toLocaleString()}</strong>
+                          </div>
+                          <div className="text-center">
+                            <span className="text-info text-xs d-block fw-semibold" style={{ fontSize: '0.68rem' }}>Base Pool</span>
+                            <strong className="text-info text-xs font-monospace fw-bold">
+                              ₹{fin.remainingBasePurse.toLocaleString()}
+                            </strong>
+                          </div>
+                          <div className="text-center">
+                            <span className="text-warning text-xs d-block fw-bold" style={{ fontSize: '0.68rem' }}>Extra Pool</span>
+                            <strong className={`text-xs font-monospace fw-black ${fin.remainingExtraPurse <= 0 ? 'text-danger' : 'text-warning'}`}>
+                              ₹{fin.remainingExtraPurse.toLocaleString()}
+                            </strong>
                           </div>
                           <div className="text-end">
-                            <span className="text-white-50 text-xs d-block">Remaining Purse</span>
+                            <span className="text-white-50 text-xs d-block">Remaining</span>
                             <strong
                               className={`fs-6 fw-extrabold font-monospace ${
-                                remainingPurse < 10000 ? 'text-danger' : 'text-success'
+                                remainingPurse <= 0 ? 'text-danger' : remainingPurse < 5000 ? 'text-warning' : 'text-success'
                               }`}
                             >
                               ₹{remainingPurse.toLocaleString()}
@@ -645,9 +660,10 @@ export default function TeamSquadsDashboard({
 
           {/* Focused Team Master Hero Profile */}
           {(() => {
-            const initialPurse = Number(focusedTeam.initial_purse || 100000);
-            const remainingPurse = Number(focusedTeam.remaining_purse || 0);
-            const spentPurse = Math.max(0, initialPurse - remainingPurse);
+            const fin = calculateTeamFinancials(focusedTeam);
+            const initialPurse = fin.initialTotalPurse;
+            const remainingPurse = fin.remainingPurse;
+            const spentPurse = fin.totalSpent;
             const percentSpent = Math.min(100, Math.round((spentPurse / initialPurse) * 100));
             const squad = focusedTeam.squad || [];
             const squadCount = squad.length;
@@ -708,6 +724,11 @@ export default function TeamSquadsDashboard({
                           <span className="badge badge-gold px-2.5 py-0.5 rounded-pill text-xs">
                             Active Competitor
                           </span>
+                          {remainingPurse <= 0 && (
+                            <span className="badge bg-danger text-white px-2.5 py-0.5 rounded-pill text-xs fw-bold animate-pulse">
+                              🛑 OUT OF LIMIT
+                            </span>
+                          )}
                           {focusedTeam.pool && (
                             <span className="badge bg-primary bg-opacity-30 text-info border border-info border-opacity-40 px-2.5 py-0.5 rounded-pill text-xs fw-extrabold">
                               🏟️ {focusedTeam.pool}
@@ -735,65 +756,85 @@ export default function TeamSquadsDashboard({
 
                     <div className="text-end ms-auto">
                       <span className="text-white-50 text-xs d-block mb-1">Available Bidding Purse</span>
-                      <strong className="fs-3 fw-black text-success font-monospace">
-                        ₹{remainingPurse.toLocaleString()}
+                      <strong className={`fs-3 fw-black font-monospace ${remainingPurse <= 0 ? 'text-danger' : 'text-success'}`}>
+                        ₹{remainingPurse.toLocaleString()} {remainingPurse <= 0 ? '(Out of Limit)' : ''}
                       </strong>
                       <span className="text-white-50 text-xs d-block">
-                        Initial: ₹{initialPurse.toLocaleString()} ({percentSpent}% used)
+                        Starting Limit: ₹{initialPurse.toLocaleString()} ({percentSpent}% used)
                       </span>
                     </div>
                   </div>
+
+                  {remainingPurse <= 0 && (
+                    <div className="alert alert-danger py-2 px-3 mt-3 mb-0 text-xs border-0 rounded-3 d-flex align-items-center gap-2 shadow-sm">
+                      <span className="fs-5">⚠️</span>
+                      <div>
+                        <strong>Spending Limit Reached:</strong> This team has reached its allocated budget limit of ₹{initialPurse.toLocaleString('en-IN')}.
+                        Only the Tournament Admin can authorize further bids, grant funds, or increase the limit.
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* 4 Deep Financial Metrics */}
+                {/* 4 Deep Financial Metrics (Two-Tier Split Budget) */}
                 <div className="row g-3 mb-4">
+                  {/* Metric 1: Remaining Purse */}
                   <div className="col-6 col-lg-3">
-                    <div className="auction-card p-3.5 text-center">
+                    <div className="auction-card p-3.5 text-center h-100 d-flex flex-column justify-content-between">
                       <span className="text-white-50 text-xs d-block mb-1 text-uppercase fw-semibold">
-                        Remaining Purse
+                        Available Total Purse
                       </span>
-                      <strong className="fs-4 fw-extrabold text-success font-monospace">
+                      <strong className={`fs-4 fw-black font-monospace my-1 ${remainingPurse <= 0 ? 'text-danger' : 'text-success'}`}>
                         ₹{remainingPurse.toLocaleString()}
                       </strong>
-                      <span className="text-white-50 text-xs d-block mt-1">Available for Bids</span>
+                      <span className="text-white-50 text-xs d-block">of ₹{initialPurse.toLocaleString()} Starting Limit</span>
                     </div>
                   </div>
 
+                  {/* Metric 2: REMAINING BALANCE OF EXTRA PURCHASING (₹13,600 Pool) */}
                   <div className="col-6 col-lg-3">
-                    <div className="auction-card p-3.5 text-center">
+                    <div className={`auction-card p-3.5 text-center h-100 d-flex flex-column justify-content-between ${
+                      fin.remainingExtraPurse <= 0 ? 'border border-danger border-opacity-75 bg-danger bg-opacity-10' : 'border border-warning border-opacity-30'
+                    }`}>
+                      <span className="text-warning text-xs d-block mb-1 text-uppercase fw-bold">
+                        Remaining Extra Purchasing
+                      </span>
+                      <strong className={`fs-4 fw-black font-monospace my-1 ${fin.remainingExtraPurse <= 0 ? 'text-danger' : 'text-warning'}`}>
+                        ₹{fin.remainingExtraPurse.toLocaleString()}
+                      </strong>
+                      <span className={`text-xs d-block fw-bold ${fin.remainingExtraPurse <= 0 ? 'text-danger' : 'text-light'}`}>
+                        {fin.remainingExtraPurse <= 0 ? '🛑 Extra Limit Reached' : `of ₹${fin.initialExtraPurse.toLocaleString()} Extra Pool`}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Metric 3: Base Squad Reserve (₹11,400 Pool) */}
+                  <div className="col-6 col-lg-3">
+                    <div className="auction-card p-3.5 text-center h-100 d-flex flex-column justify-content-between border border-info border-opacity-30">
+                      <span className="text-info text-xs d-block mb-1 text-uppercase fw-semibold">
+                        Base Squad Reserve
+                      </span>
+                      <strong className="fs-4 fw-black text-info font-monospace my-1">
+                        ₹{fin.remainingBasePurse.toLocaleString()}
+                      </strong>
+                      <span className="text-white-50 text-xs d-block">
+                        for 12 Squad Base Prices (₹{fin.initialBasePurse.toLocaleString()} pool)
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Metric 4: Total Spent with Base / Extra Breakdown */}
+                  <div className="col-6 col-lg-3">
+                    <div className="auction-card p-3.5 text-center h-100 d-flex flex-column justify-content-between">
                       <span className="text-white-50 text-xs d-block mb-1 text-uppercase fw-semibold">
                         Spent on Roster
                       </span>
-                      <strong className="fs-4 fw-extrabold text-info font-monospace">
+                      <strong className="fs-4 fw-black text-white font-monospace my-1">
                         ₹{spentPurse.toLocaleString()}
                       </strong>
-                      <span className="text-white-50 text-xs d-block mt-1">{percentSpent}% of Budget</span>
-                    </div>
-                  </div>
-
-                  <div className="col-6 col-lg-3">
-                    <div className="auction-card p-3.5 text-center">
-                      <span className="text-white-50 text-xs d-block mb-1 text-uppercase fw-semibold">
-                        Max Allowed Single Bid
+                      <span className="text-white-50 text-xs d-block">
+                        Base: ₹{fin.baseSpent.toLocaleString()} · Extra: ₹{fin.extraSpent.toLocaleString()}
                       </span>
-                      <strong className="fs-4 fw-extrabold text-warning font-monospace">
-                        ₹{maxBidAllowed.toLocaleString()}
-                      </strong>
-                      <span className="text-white-50 text-xs d-block mt-1">
-                        Reserves ₹{reserveRequired.toLocaleString()} (Min squad base ₹{squadMinBase.toLocaleString()})
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="col-6 col-lg-3">
-                    <div className="auction-card p-3.5 text-center">
-                      <span className="text-white-50 text-xs d-block mb-1 text-uppercase fw-semibold">
-                        Avg Spend / Player
-                      </span>
-                      <strong className="fs-4 fw-extrabold text-white font-monospace">
-                        ₹{avgSpend.toLocaleString()}
-                      </strong>
-                      <span className="text-white-50 text-xs d-block mt-1">Across {squadCount} Acquired</span>
                     </div>
                   </div>
                 </div>
@@ -886,9 +927,9 @@ export default function TeamSquadsDashboard({
                             <th scope="col">Position</th>
                             <th scope="col">Grade / Lot</th>
                             <th scope="col">Height / Club</th>
-                            <th scope="col" className="text-end">Base Price</th>
+                            <th scope="col" className="text-end">Base Price (Base Cut)</th>
                             <th scope="col" className="text-end">Hammer Price</th>
-                            <th scope="col" className="text-end">Premium</th>
+                            <th scope="col" className="text-end">Extra Bid (Extra Cut)</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -952,21 +993,32 @@ export default function TeamSquadsDashboard({
                                     </span>
                                   </div>
                                 </td>
-                                <td className="text-end text-white-50 font-monospace text-xs">
-                                  ₹{baseP.toLocaleString()}
-                                </td>
-                                <td className="text-end">
-                                  <span className="badge bg-success-subtle text-success border border-success-subtle px-3 py-1.5 text-xs fw-extrabold font-monospace">
-                                    ₹{soldP.toLocaleString()}
-                                  </span>
-                                </td>
-                                <td className="text-end text-xs">
-                                  {premiumPercent > 0 ? (
-                                    <span className="text-warning fw-bold font-monospace">+{premiumPercent}%</span>
-                                  ) : (
-                                    <span className="text-white-50">Base Price</span>
-                                  )}
-                                </td>
+                                {(() => {
+                                  const split = splitPurchaseAmount(soldP, player);
+                                  return (
+                                    <>
+                                      <td className="text-end font-monospace text-xs">
+                                        <span className="text-info fw-bold">₹{split.baseCut.toLocaleString()}</span>
+                                        <span className="text-white-50 d-block" style={{ fontSize: '0.68rem' }}>from ₹11.4k base</span>
+                                      </td>
+                                      <td className="text-end">
+                                        <span className="badge bg-success-subtle text-success border border-success-subtle px-3 py-1.5 text-xs fw-extrabold font-monospace">
+                                          ₹{soldP.toLocaleString()}
+                                        </span>
+                                      </td>
+                                      <td className="text-end text-xs font-monospace">
+                                        {split.extraCut > 0 ? (
+                                          <div>
+                                            <span className="text-warning fw-bold">+₹{split.extraCut.toLocaleString()}</span>
+                                            <span className="text-white-50 d-block" style={{ fontSize: '0.68rem' }}>from ₹13.6k extra</span>
+                                          </div>
+                                        ) : (
+                                          <span className="text-white-50">₹0 (Base Only)</span>
+                                        )}
+                                      </td>
+                                    </>
+                                  );
+                                })()}
                               </tr>
                             );
                           })}
@@ -1124,6 +1176,24 @@ export default function TeamSquadsDashboard({
                   <strong className="text-warning fs-5 fw-black font-monospace">
                     ₹{Number(soldModalData.price || 0).toLocaleString()}
                   </strong>
+                </div>
+              </div>
+
+              {/* Two-Tier Deduction Breakdown */}
+              <div className="p-2.5 rounded-3 bg-black bg-opacity-50 border border-secondary border-opacity-30 mb-3 text-start text-xs shadow-sm">
+                <div className="d-flex align-items-center justify-content-between text-info mb-1">
+                  <span>Base Price Cut (from ₹11,400 base pool):</span>
+                  <strong className="font-monospace">₹{Number(soldModalData.baseCut ?? soldModalData.basePrice ?? 0).toLocaleString()}</strong>
+                </div>
+                <div className="d-flex align-items-center justify-content-between text-warning mb-1">
+                  <span>Extra Bid Cut (from ₹13,600 extra pool):</span>
+                  <strong className="font-monospace">₹{Number(soldModalData.extraCut ?? 0).toLocaleString()}</strong>
+                </div>
+                <div className="d-flex align-items-center justify-content-between text-white-50 pt-1.5 border-top border-secondary border-opacity-20" style={{ fontSize: '0.72rem' }}>
+                  <span>Team Balances Left:</span>
+                  <span className="font-monospace text-light">
+                    Base: <strong className="text-info">₹{Number(soldModalData.teamRemainingBasePurse ?? 11400).toLocaleString()}</strong> · Extra: <strong className="text-warning">₹{Number(soldModalData.teamRemainingExtraPurse ?? 13600).toLocaleString()}</strong>
+                  </span>
                 </div>
               </div>
 

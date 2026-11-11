@@ -10,7 +10,45 @@ import {
   getGenderBadge,
   formatGenderLabel,
   normalizeGender,
+  normalizeCategory,
+  getCategoryBasePrice,
 } from '@/lib/sports-config';
+
+// Position Normalization helper for CSV imports
+const normalizeImportPosition = (val, defaultFallback = 'outside_hitter') => {
+  if (!val) return defaultFallback;
+  const v = String(val).toLowerCase().trim().replace(/[-\s]+/g, '_');
+  if (v.includes('attack') || v.includes('spik') || v.includes('smash')) return 'outside_hitter';
+  if (v.includes('sett') || v.includes('pass')) return 'setter';
+  if (v.includes('lib') || v.includes('leb')) return 'libero';
+  if (v.includes('block') || v.includes('center') || v.includes('mid')) return 'middle_blocker';
+  if (v.includes('opp') || v.includes('right')) return 'opposite_hitter';
+  if (v.includes('univ') || v.includes('all')) return 'universal';
+  return v || defaultFallback;
+};
+
+// Formats position enum back to clean human-readable uppercase string for CSV exports
+const formatPositionDisplay = (pos) => {
+  if (!pos) return 'ATTACKER';
+  const p = String(pos).toLowerCase();
+  if (p.includes('outside') || p.includes('attack') || p.includes('spik')) return 'ATTACKER';
+  if (p.includes('sett')) return 'SETTER';
+  if (p.includes('lib')) return 'LIBERO';
+  if (p.includes('block') || p.includes('center')) return 'MIDDLE BLOCKER';
+  if (p.includes('opp')) return 'OPPOSITE HITTER';
+  if (p.includes('univ') || p.includes('all')) return 'UNIVERSAL';
+  return pos.replace(/_/g, ' ').toUpperCase();
+};
+
+// Safely escapes CSV cells with quotes and newlines
+const escapeCsvCell = (val) => {
+  if (val === null || val === undefined) return '';
+  const str = String(val).trim();
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+};
 
 export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tournament = null, tournamentId: propTournamentId }) {
   const activeTournamentId = propTournamentId || tournament?.id || tournament?.slug;
@@ -152,54 +190,143 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
     }
   };
 
-  // Parse CSV text for player import
+  // Parse CSV text for player import (Supports category-sectioned Excel/CSV and flat standard CSV)
   const parseCsvText = (text) => {
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     if (lines.length < 2) {
       throw new Error('CSV file must have a header line and at least 1 player data row.');
     }
 
-    const headers = lines[0].split(',').map((h) => h.trim().toLowerCase().replace(/["']/g, ''));
-    const getIdx = (keys) => headers.findIndex((h) => keys.includes(h));
-
-    const nameIdx = getIdx(['full_name', 'name', 'player_name', 'player']);
-    const genderIdx = getIdx(['gender', 'sex', 'category_gender']);
-    const posIdx = getIdx(['playing_position', 'position', 'pos']);
-    const catIdx = getIdx(['player_category', 'category', 'cat']);
-    const gradeIdx = getIdx(['player_grade', 'grade']);
-    const priceIdx = getIdx(['base_price', 'price', 'base']);
-    const lotIdx = getIdx(['lot_number', 'lot']);
-    const photoIdx = getIdx(['photo_url', 'photo', 'image', 'image_url', 'avatar']);
-    const heightIdx = getIdx(['height_cm', 'height']);
-    const weightIdx = getIdx(['weight_kg', 'weight']);
-    const teamIdx = getIdx(['team_name', 'team', 'club', 'school']);
-    const districtIdx = getIdx(['district', 'city']);
-
-    if (nameIdx === -1) {
-      throw new Error('CSV must contain a "full_name" or "name" column.');
-    }
-
     const rows = [];
-    for (let i = 1; i < lines.length; i++) {
-      const line = lines[i];
-      const cols = line.split(',').map((c) => c.trim().replace(/^["']|["']$/g, ''));
-      const nameVal = cols[nameIdx];
-      if (!nameVal || !nameVal.trim()) continue;
+    let currentCategory = defaultCat;
+    let currentGender = 'male';
+    let currentLot = 1;
+    let currentHeaderMap = null;
+
+    for (let i = 0; i < lines.length; i++) {
+      const rawLine = lines[i];
+      const cleanLine = rawLine.replace(/[,;]+$/, '').trim();
+      if (!cleanLine) continue;
+
+      // Detect section headers: e.g. "UNDER 14 BOY'S LIST,,,", "ICON LIST,,,", etc. (only 1 non-empty cell)
+      const nonEmptyCols = rawLine.split(',').map((c) => c.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+      if (nonEmptyCols.length === 1) {
+        const lowerHeader = nonEmptyCols[0].toLowerCase();
+        if (
+          lowerHeader.includes('list') ||
+          lowerHeader.includes('under') ||
+          lowerHeader.includes('icon') ||
+          lowerHeader.includes('open') ||
+          lowerHeader.includes('category')
+        ) {
+          if (lowerHeader.includes('under 14') || lowerHeader.includes('u14') || lowerHeader.includes('u-14')) {
+            currentCategory = 'u14';
+            currentLot = 5;
+          } else if (lowerHeader.includes('under 17') || lowerHeader.includes('u17') || lowerHeader.includes('u-17')) {
+            currentCategory = 'u17';
+            currentLot = 4;
+          } else if (lowerHeader.includes('under 19') || lowerHeader.includes('u19') || lowerHeader.includes('u-19')) {
+            currentCategory = 'u19';
+            currentLot = 3;
+          } else if (lowerHeader.includes('icon') || lowerHeader.includes('marquee')) {
+            currentCategory = 'icon_player';
+            currentLot = 1;
+          } else if (lowerHeader.includes('open')) {
+            currentCategory = 'open';
+            currentLot = 2;
+          }
+          currentGender = lowerHeader.includes('girl') || lowerHeader.includes('women') || lowerHeader.includes('female') ? 'female' : 'male';
+          currentHeaderMap = null; // Next row will supply the table column headers
+          continue;
+        }
+      }
+
+      const cols = rawLine.split(',').map((c) => c.trim().replace(/^["']|["']$/g, ''));
+      const lowerCols = cols.map((c) => c.toLowerCase());
+      const hasNameCol = lowerCols.some((c) => c.includes('name') || c.includes('student') || c === 'player');
+      const hasPositionCol = lowerCols.some((c) => c.includes('position') || c.includes('pos'));
+      const hasNoCol = lowerCols.some((c) => c === 'no' || c === 'no.' || c === 'sr.no' || c === 'sr no' || c === 'player no' || c === 'chest no' || c === 'player_number' || c === 'playerno');
+
+      // Table Header row detection
+      if (hasNameCol || (hasPositionCol && hasNoCol)) {
+        currentHeaderMap = {
+          noIdx: lowerCols.findIndex((c) => c === 'no' || c === 'no.' || c === 'sr.no' || c === 'sr no' || c === 'player no' || c === 'chest no' || c === 'player_number' || c === 'playerno'),
+          nameIdx: lowerCols.findIndex((c) => c.includes('name') || c.includes('student') || c === 'player'),
+          posIdx: lowerCols.findIndex((c) => c.includes('position') || c.includes('pos')),
+          schoolIdx: lowerCols.findIndex((c) => c.includes('school') || c.includes('club') || c.includes('team')),
+          genderIdx: lowerCols.findIndex((c) => c.includes('gender') || c === 'sex'),
+          photoIdx: lowerCols.findIndex((c) => c.includes('photo') || c.includes('image') || c.includes('avatar') || c.includes('url')),
+          catIdx: lowerCols.findIndex((c) => c.includes('category') || c === 'cat'),
+          heightIdx: lowerCols.findIndex((c) => c.includes('height')),
+          weightIdx: lowerCols.findIndex((c) => c.includes('weight')),
+          levelIdx: lowerCols.findIndex((c) => c.includes('level') || c.includes('grade')),
+          priceIdx: lowerCols.findIndex((c) => c.includes('price') || c.includes('base')),
+          lotIdx: lowerCols.findIndex((c) => c.includes('lot')),
+          districtIdx: lowerCols.findIndex((c) => c.includes('district') || c.includes('city')),
+        };
+        continue;
+      }
+
+      const h = currentHeaderMap || {
+        noIdx: 0,
+        nameIdx: 1,
+        posIdx: 2,
+        schoolIdx: 3,
+        genderIdx: -1,
+        photoIdx: -1,
+        catIdx: -1,
+        heightIdx: -1,
+        weightIdx: -1,
+        levelIdx: -1,
+        priceIdx: -1,
+        lotIdx: -1,
+        districtIdx: -1,
+      };
+
+      const nameVal = h.nameIdx !== -1 && cols[h.nameIdx] ? cols[h.nameIdx].trim() : '';
+      if (!nameVal) continue;
+
+      // Extract NO column as Player Number
+      const noVal = h.noIdx !== -1 && cols[h.noIdx] ? cols[h.noIdx].trim() : String(rows.length + 1);
+      const parsedNo = !isNaN(Number(noVal)) && Number(noVal) > 0 ? Number(noVal) : (rows.length + 1);
+
+      const posVal = h.posIdx !== -1 && cols[h.posIdx] ? cols[h.posIdx].trim() : defaultPos;
+      const schoolVal = h.schoolIdx !== -1 && cols[h.schoolIdx] ? cols[h.schoolIdx].trim() : '';
+      const genderVal = h.genderIdx !== -1 && cols[h.genderIdx] ? cols[h.genderIdx].trim() : currentGender;
+      const photoVal = h.photoIdx !== -1 && cols[h.photoIdx] ? cols[h.photoIdx].trim() : '';
+      const catVal = h.catIdx !== -1 && cols[h.catIdx] ? normalizeCategory(cols[h.catIdx]) : currentCategory;
+      const heightVal = h.heightIdx !== -1 && cols[h.heightIdx] && !isNaN(Number(cols[h.heightIdx])) ? Number(cols[h.heightIdx]) : null;
+      const weightVal = h.weightIdx !== -1 && cols[h.weightIdx] && !isNaN(Number(cols[h.weightIdx])) ? Number(cols[h.weightIdx]) : null;
+      const levelVal = h.levelIdx !== -1 && cols[h.levelIdx] ? cols[h.levelIdx].trim() : 'Grade A';
+      const lotVal = h.lotIdx !== -1 && cols[h.lotIdx] && !isNaN(Number(cols[h.lotIdx])) ? Number(cols[h.lotIdx]) : currentLot;
+      const distVal = h.districtIdx !== -1 && cols[h.districtIdx] ? cols[h.districtIdx].trim() : (tournament?.venue?.split(',')[1]?.trim() || 'Palghar');
+
+      const priceVal = h.priceIdx !== -1 && cols[h.priceIdx] && !isNaN(Number(cols[h.priceIdx])) && Number(cols[h.priceIdx]) > 0
+        ? Number(cols[h.priceIdx])
+        : getCategoryBasePrice(catVal);
 
       rows.push({
-        full_name: nameVal.trim(),
-        gender: genderIdx !== -1 && cols[genderIdx] ? normalizeGender(cols[genderIdx]) : 'male',
-        playing_position: posIdx !== -1 && cols[posIdx] ? cols[posIdx].trim() : defaultPos,
-        player_category: catIdx !== -1 && cols[catIdx] ? cols[catIdx].trim() : defaultCat,
-        player_grade: gradeIdx !== -1 && cols[gradeIdx] ? cols[gradeIdx].trim() : 'Grade A',
-        base_price: priceIdx !== -1 && cols[priceIdx] ? Number(cols[priceIdx]) : (tournament?.min_bid_increment ? tournament.min_bid_increment * 4 : 2000),
-        lot_number: lotIdx !== -1 && cols[lotIdx] ? Number(cols[lotIdx]) : 1,
-        photo_url: photoIdx !== -1 && cols[photoIdx] ? cols[photoIdx].trim() : '',
-        height_cm: heightIdx !== -1 && cols[heightIdx] ? Number(cols[heightIdx]) : null,
-        weight_kg: weightIdx !== -1 && cols[weightIdx] ? Number(cols[weightIdx]) : null,
-        team_name: teamIdx !== -1 && cols[teamIdx] ? cols[teamIdx].trim() : '',
-        district: districtIdx !== -1 && cols[districtIdx] ? cols[districtIdx].trim() : (tournament?.venue?.split(',')[1]?.trim() || 'Palghar'),
+        playerno: parsedNo,
+        player_number: parsedNo,
+        chest_number: parsedNo,
+        full_name: nameVal,
+        playing_position: normalizeImportPosition(posVal, defaultPos),
+        player_category: catVal,
+        player_grade: levelVal,
+        highest_level: levelVal,
+        base_price: priceVal,
+        lot_number: lotVal,
+        photo_url: photoVal,
+        gender: normalizeGender(genderVal),
+        height_cm: heightVal,
+        weight_kg: weightVal,
+        team_name: schoolVal,
+        district: distVal,
       });
+    }
+
+    if (rows.length === 0) {
+      throw new Error('No valid player rows found in the CSV file. Please ensure there is a Name/Student column.');
     }
 
     return rows;
@@ -227,14 +354,130 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
     reader.readAsText(file);
   };
 
+  // Download Sample CSV template matching the categorized multi-section structure
   const downloadSampleCsv = () => {
-    const headers = 'full_name,gender,playing_position,player_category,player_grade,base_price,lot_number,photo_url,height_cm,weight_kg,team_name,district';
-    const sampleRow1 = `Sample Marquee Star,male,${defaultPos},${defaultCat},Grade A,5000,1,https://images.unsplash.com/photo-1500648767791-00dcc994a43e,182,75,Olympic Club,Palghar`;
-    const sampleRow2 = `Rising Talent,female,${defaultPos},${defaultCat},Grade B,3000,2,,176,70,District Sports,Palghar`;
-    const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent([headers, sampleRow1, sampleRow2].join('\n'));
+    const sampleCsv = `UNDER 14 BOY'S LIST,,,,,,,,,,,
+NO,NAME OF STUDENT,GENDER,POSITION,PHOTO URL,CATEGORY,HEIGHT CM,WEIGHT KG,LEVEL,SCHOOL/CLUB,BASE PRICE,STATUS
+1,Sample U14 Junior,MALE,ATTACKER,,U14,165,55,TALUKA,Carmel School,300,queued
+2,Sample U14 Setter,MALE,SETTER,,U14,162,50,TALUKA,Nextgen Academy,300,queued
+
+UNDER 17 BOY'S LIST,,,,,,,,,,,
+NO,NAME OF STUDENT,GENDER,POSITION,PHOTO URL,CATEGORY,HEIGHT CM,WEIGHT KG,LEVEL,SCHOOL/CLUB,BASE PRICE,STATUS
+401,Sample U17 Spiker,MALE,ATTACKER,,U17,178,65,DISTRICT,National English School,500,queued
+402,Sample U17 Setter,MALE,SETTER,,U17,172,60,DISTRICT,St. Joseph's,500,queued
+
+UNDER 19 BOY'S LIST,,,,,,,,,,,
+NO,NAME OF STUDENT,GENDER,POSITION,PHOTO URL,CATEGORY,HEIGHT CM,WEIGHT KG,LEVEL,SCHOOL/CLUB,BASE PRICE,STATUS
+301,Sample U19 Attacker,MALE,ATTACKER,https://images.unsplash.com/photo-1500648767791-00dcc994a43e,U19,182,68,STATE,Thakur College,700,queued
+302,Sample U19 Libero,MALE,LIBERO,,U19,170,58,STATE,Viva College,700,queued
+
+ICON LIST,,,,,,,,,,,
+NO,NAME OF STUDENT,GENDER,POSITION,PHOTO URL,CATEGORY,HEIGHT CM,WEIGHT KG,LEVEL,SCHOOL/CLUB,BASE PRICE,STATUS
+1,Sample Star Icon 1,MALE,ATTACKER,https://images.unsplash.com/photo-1500648767791-00dcc994a43e,ICON,188,78,NATIONAL,Tarapur Club,2000,queued
+2,Sample Star Icon 2,MALE,SETTER,,ICON,182,72,NATIONAL,Boisar Gymkhana,2000,queued
+
+OPEN LIST,,,,,,,,,,,
+NO,NAME OF STUDENT,GENDER,POSITION,PHOTO URL,CATEGORY,HEIGHT CM,WEIGHT KG,LEVEL,SCHOOL/CLUB,BASE PRICE,STATUS
+101,Sample Senior Attacker,MALE,ATTACKER,,OPEN,180,72,STATE,Palghar Warriors,1000,queued
+102,Sample Senior Blocker,MALE,MIDDLE_BLOCKER,,OPEN,192,82,STATE,Kelva Tigers,1000,queued
+`;
+    const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(sampleCsv);
     const link = document.createElement('a');
     link.setAttribute('href', csvContent);
     link.setAttribute('download', `${sportId}_players_template.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Export current tournament players to multi-section CSV format matching the reference
+  const exportPlayersToCsv = () => {
+    if (!players || players.length === 0) {
+      alert('No players in current pool to export.');
+      return;
+    }
+
+    const sections = [
+      { key: 'u14', title: "UNDER 14 BOY'S LIST" },
+      { key: 'u17', title: "UNDER 17 BOY'S LIST" },
+      { key: 'u19', title: "UNDER 19 BOY'S LIST" },
+      { key: 'icon_player', title: "ICON LIST" },
+      { key: 'open', title: "OPEN LIST" },
+    ];
+
+    const headerRow = 'NO,NAME OF STUDENT,GENDER,POSITION,PHOTO URL,CATEGORY,HEIGHT CM,WEIGHT KG,LEVEL,SCHOOL/CLUB,BASE PRICE,STATUS';
+    const outputLines = [];
+
+    // Group players into defined sections
+    const coveredIds = new Set();
+    for (const sec of sections) {
+      const secPlayers = players.filter((p) => {
+        const normCat = normalizeCategory(p.player_category);
+        if (sec.key === 'open') {
+          return normCat === 'open' || normCat === 'palghar_open' || (!normCat.startsWith('u') && normCat !== 'icon_player');
+        }
+        return normCat === sec.key;
+      });
+
+      if (secPlayers.length === 0) continue;
+
+      secPlayers.forEach((p) => coveredIds.add(p.id));
+      // Sort by playerno / chest_number ascending
+      secPlayers.sort((a, b) => (Number(a.playerno ?? a.player_number ?? 0) || 0) - (Number(b.playerno ?? b.player_number ?? 0) || 0));
+
+      outputLines.push(`${sec.title},,,,,,,,,,,`);
+      outputLines.push(headerRow);
+
+      for (const p of secPlayers) {
+        const row = [
+          escapeCsvCell(p.playerno ?? p.player_number ?? p.chest_number ?? ''),
+          escapeCsvCell(p.full_name || ''),
+          escapeCsvCell((p.gender || 'male').toUpperCase()),
+          escapeCsvCell(formatPositionDisplay(p.playing_position)),
+          escapeCsvCell(p.photo_url || ''),
+          escapeCsvCell((p.player_category || sec.key).toUpperCase()),
+          escapeCsvCell(p.height_cm || ''),
+          escapeCsvCell(p.weight_kg || ''),
+          escapeCsvCell(p.player_grade || p.highest_level || 'DISTRICT'),
+          escapeCsvCell(p.team_name || p.school_club || ''),
+          escapeCsvCell(p.base_price || getCategoryBasePrice(p.player_category)),
+          escapeCsvCell(p.auction_status || 'queued'),
+        ];
+        outputLines.push(row.join(','));
+      }
+      outputLines.push(''); // blank line between sections
+    }
+
+    // Any remaining players not covered in default sections
+    const remainingPlayers = players.filter((p) => !coveredIds.has(p.id));
+    if (remainingPlayers.length > 0) {
+      outputLines.push(`ADDITIONAL PLAYERS LIST,,,,,,,,,,,`);
+      outputLines.push(headerRow);
+      for (const p of remainingPlayers) {
+        const row = [
+          escapeCsvCell(p.playerno ?? p.player_number ?? p.chest_number ?? ''),
+          escapeCsvCell(p.full_name || ''),
+          escapeCsvCell((p.gender || 'male').toUpperCase()),
+          escapeCsvCell(formatPositionDisplay(p.playing_position)),
+          escapeCsvCell(p.photo_url || ''),
+          escapeCsvCell(String(p.player_category || '').toUpperCase()),
+          escapeCsvCell(p.height_cm || ''),
+          escapeCsvCell(p.weight_kg || ''),
+          escapeCsvCell(p.player_grade || p.highest_level || 'DISTRICT'),
+          escapeCsvCell(p.team_name || p.school_club || ''),
+          escapeCsvCell(p.base_price || getCategoryBasePrice(p.player_category)),
+          escapeCsvCell(p.auction_status || 'queued'),
+        ];
+        outputLines.push(row.join(','));
+      }
+      outputLines.push('');
+    }
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(outputLines.join('\n'));
+    const link = document.createElement('a');
+    link.setAttribute('href', csvContent);
+    const dateStr = new Date().toISOString().slice(0, 10);
+    link.setAttribute('download', `${sportId}_players_roster_${dateStr}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -335,6 +578,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
 
       // Clear the add player form completely with dynamic defaults
       setAddForm({
+        playerno: '',
         full_name: '',
         photo_url: '',
         playing_position: defaultPos,
@@ -559,7 +803,16 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                 onClick={openImportModal}
                 disabled={loading}
               >
-                <span>📥 Import Players (CSV / Data)</span>
+                <span>📥 Import Players</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-success rounded-pill px-3 py-1.5 fw-bold text-xs d-inline-flex align-items-center gap-1.5"
+                onClick={exportPlayersToCsv}
+                disabled={loading || players.length === 0}
+                title="Export players in category-sectioned Excel/CSV format with Player No."
+              >
+                <span>📤 Export Players (CSV)</span>
               </button>
               <Link
                 href={activeTournamentId ? `/auction/t/${activeTournamentId}/admin` : '/auction/admin'}
@@ -569,9 +822,20 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
               </Link>
             </>
           ) : (
-            <span className="badge bg-secondary bg-opacity-35 text-white px-3 py-1.5 rounded-pill text-xs fw-semibold">
-              👁️ View-Only Registered Player Roster
-            </span>
+            <div className="d-flex align-items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-success rounded-pill px-3 py-1.5 fw-bold text-xs d-inline-flex align-items-center gap-1.5"
+                onClick={exportPlayersToCsv}
+                disabled={players.length === 0}
+                title="Download full player list in categorized format"
+              >
+                <span>📤 Export Roster (CSV)</span>
+              </button>
+              <span className="badge bg-secondary bg-opacity-35 text-white px-3 py-1.5 rounded-pill text-xs fw-semibold">
+                👁️ View-Only Registered Player Roster
+              </span>
+            </div>
           )}
         </div>
       </div>
@@ -751,7 +1015,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                     <td className="text-white-50 font-monospace">{idx + 1}</td>
                     <td className="text-center">
                       <span className="badge bg-warning text-dark font-monospace fw-black px-2.5 py-1 rounded-pill shadow-sm" style={{ fontSize: '0.85rem' }}>
-                        #{player.playerno !== undefined && player.playerno !== null ? player.playerno : '—'}
+                        #{player.playerno ?? player.player_number ?? player.chest_number ?? '—'}
                       </span>
                     </td>
                     <td>
@@ -938,14 +1202,29 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                   </div>
                 </div>
 
-                <div>
-                  <label className="form-label text-light small fw-bold mb-1">Full Name</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    value={editForm.full_name}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, full_name: e.target.value }))}
-                  />
+                <div className="row g-2">
+                  <div className="col-4">
+                    <label className="form-label text-warning small fw-bold mb-1">Player No. / #NO</label>
+                    <div className="input-group">
+                      <span className="input-group-text bg-dark text-warning border-secondary border-opacity-30 fw-bold">#</span>
+                      <input
+                        type="number"
+                        className="form-control"
+                        placeholder="e.g. 1"
+                        value={editForm.playerno !== undefined && editForm.playerno !== null ? editForm.playerno : ''}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, playerno: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                  <div className="col-8">
+                    <label className="form-label text-light small fw-bold mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={editForm.full_name}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, full_name: e.target.value }))}
+                    />
+                  </div>
                 </div>
 
                 <div className="row g-2">
@@ -1192,18 +1471,33 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                     )}
                   </div>
 
-                  <div>
-                    <label className="form-label text-light small fw-bold mb-1">
-                      Full Name <span className="text-danger">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder="e.g. Ramesh Kumar Patil"
-                      required
-                      value={addForm.full_name}
-                      onChange={(e) => setAddForm((prev) => ({ ...prev, full_name: e.target.value }))}
-                    />
+                  <div className="row g-2">
+                    <div className="col-4">
+                      <label className="form-label text-warning small fw-bold mb-1">Player No. / #NO</label>
+                      <div className="input-group">
+                        <span className="input-group-text bg-dark text-warning border-secondary border-opacity-30 fw-bold">#</span>
+                        <input
+                          type="number"
+                          className="form-control"
+                          placeholder="e.g. 1"
+                          value={addForm.playerno || ''}
+                          onChange={(e) => setAddForm((prev) => ({ ...prev, playerno: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                    <div className="col-8">
+                      <label className="form-label text-light small fw-bold mb-1">
+                        Full Name <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. Ramesh Kumar Patil"
+                        required
+                        value={addForm.full_name}
+                        onChange={(e) => setAddForm((prev) => ({ ...prev, full_name: e.target.value }))}
+                      />
+                    </div>
                   </div>
 
                   <div className="row g-2">
@@ -1448,7 +1742,7 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                           {csvFileName ? `Selected: ${csvFileName}` : 'Click or drop your CSV file here'}
                         </div>
                         <span className="text-secondary text-xs">
-                          Supports columns: full_name, playing_position, player_grade, base_price, lot_number, photo_url
+                          Supports category-sectioned Excel/CSV (NO as Player Number, Student Name, Position, School) &amp; standard CSVs
                         </span>
                       </div>
                     </label>
@@ -1467,9 +1761,11 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                             <thead className="table-dark text-white-50 text-uppercase border-secondary border-opacity-25">
                               <tr>
                                 <th>#</th>
+                                <th className="text-warning">Player No.</th>
                                 <th>Photo</th>
                                 <th>Name</th>
                                 <th>Position</th>
+                                <th>Category</th>
                                 <th>Grade</th>
                                 <th>Lot</th>
                                 <th>Base Price</th>
@@ -1479,6 +1775,11 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                               {csvPreview.map((p, idx) => (
                                 <tr key={idx} className="border-secondary border-opacity-15">
                                   <td className="text-secondary font-monospace">{idx + 1}</td>
+                                  <td>
+                                    <span className="badge bg-warning text-dark font-monospace fw-bold px-2 py-0.5 rounded-pill">
+                                      #{p.playerno ?? p.player_number ?? p.chest_number ?? '—'}
+                                    </span>
+                                  </td>
                                   <td>
                                     <div className="player-photo-preview" style={{ width: 32, height: 32 }}>
                                       {p.photo_url ? (
@@ -1492,6 +1793,11 @@ export default function PlayerPoolManager({ initialPlayers, isAdmin = false, tou
                                   </td>
                                   <td className="fw-bold text-white">{p.full_name}</td>
                                   <td className="text-capitalize text-secondary">{p.playing_position?.replace(/_/g, ' ')}</td>
+                                  <td>
+                                    <span className={`badge px-1.5 py-0.5 rounded-pill text-xs fw-bold ${getCategoryBadgeClass(p.player_category)}`}>
+                                      {formatCategoryLabel(p.player_category)}
+                                    </span>
+                                  </td>
                                   <td><span className="badge badge-gold px-1.5 py-0.5 text-xs">{p.player_grade}</span></td>
                                   <td>Lot {p.lot_number}</td>
                                   <td className="font-monospace text-warning fw-bold">₹{Number(p.base_price).toLocaleString()}</td>

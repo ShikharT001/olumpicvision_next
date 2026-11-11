@@ -28,11 +28,13 @@ const PRESET_COLORS = [
 ];
 
 const QUICK_PURSES = [
+  { label: '₹11,400', value: 11400 },
+  { label: '₹13,500', value: 13500 },
+  { label: '₹15,000', value: 15000 },
+  { label: '₹25,000', value: 25000 },
   { label: '₹50,000', value: 50000 },
   { label: '₹1.0 Lakh', value: 100000 },
-  { label: '₹1.5 Lakh', value: 150000 },
   { label: '₹2.0 Lakh', value: 200000 },
-  { label: '₹5.0 Lakh', value: 500000 },
 ];
 
 export default function TeamsManager({ initialTeams, tournament = null, tournamentId: propTournamentId }) {
@@ -49,6 +51,10 @@ export default function TeamsManager({ initialTeams, tournament = null, tourname
   const [showAddModal, setShowAddModal] = useState(false);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [editingTeam, setEditingTeam] = useState(null);
+  const [showBulkLimitModal, setShowBulkLimitModal] = useState(false);
+  const [bulkLimitAmount, setBulkLimitAmount] = useState(tournament?.default_purse || 25000);
+  const [bulkResetRemaining, setBulkResetRemaining] = useState(true);
+  const [bulkLimitLoading, setBulkLimitLoading] = useState(false);
 
   // Status Change Modal State for acquired players
   const [statusModalPlayer, setStatusModalPlayer] = useState(null);
@@ -103,6 +109,37 @@ export default function TeamsManager({ initialTeams, tournament = null, tourname
     setModalMessage('');
     setModalError('');
     setShowAddModal(false);
+  };
+
+  const handleApplyBulkLimit = async () => {
+    setBulkLimitLoading(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await fetch('/api/auction/teams', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': 'pdvladmin2026',
+        },
+        body: JSON.stringify({
+          action: 'set_team_limit',
+          tournamentId: activeTournamentId,
+          targetAll: true,
+          limitAmount: Number(bulkLimitAmount),
+          resetRemaining: bulkResetRemaining,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update spending limits');
+      setMessage(data.notification?.message || `Successfully set limit to ₹${Number(bulkLimitAmount).toLocaleString('en-IN')} for all teams!`);
+      setShowBulkLimitModal(false);
+      fetchTeams();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBulkLimitLoading(false);
+    }
   };
 
   const handleCreateTeam = async (e) => {
@@ -388,6 +425,17 @@ export default function TeamsManager({ initialTeams, tournament = null, tourname
         </div>
 
         <div className="d-flex align-items-center gap-2">
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-warning rounded-pill px-3 py-1.5 fw-bold text-xs d-inline-flex align-items-center gap-1.5 shadow-sm"
+            onClick={() => {
+              setBulkLimitAmount(tournament?.default_purse || 25000);
+              setShowBulkLimitModal(true);
+            }}
+            title="Set starting spending limit for all teams at once"
+          >
+            <span>⚡ Set Limit for All Teams</span>
+          </button>
           <button
             type="button"
             className="btn btn-sm btn-primary rounded-pill px-3 py-1.5 fw-bold text-xs d-inline-flex align-items-center gap-1.5 shadow-sm"
@@ -1180,8 +1228,8 @@ export default function TeamsManager({ initialTeams, tournament = null, tourname
                         </label>
                         <input
                           type="number"
-                          step="1000"
-                          min="10000"
+                          step="500"
+                          min="1000"
                           className="form-control text-warning font-monospace fw-bold fs-5"
                           required
                           value={formData.initial_purse}
@@ -1594,6 +1642,132 @@ export default function TeamsManager({ initialTeams, tournament = null, tourname
               >
                 Close
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* BULK SET STARTING LIMIT FOR ALL TEAMS MODAL                               */}
+      {/* ========================================================================= */}
+      {showBulkLimitModal && (
+        <div
+          className="modal show d-block"
+          data-bs-theme="dark"
+          style={{ backgroundColor: 'rgba(2, 6, 16, 0.88)', backdropFilter: 'blur(10px)', zIndex: 1060 }}
+          tabIndex="-1"
+          role="dialog"
+        >
+          <div className="modal-dialog modal-dialog-centered" style={{ maxWidth: 460 }}>
+            <div className="modal-content auction-card border-warning border-opacity-40 text-white p-4 shadow-2xl">
+              <div className="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary border-opacity-30 pb-2">
+                <div className="d-flex align-items-center gap-2">
+                  <span className="fs-4">⚡</span>
+                  <div>
+                    <h5 className="modal-title fw-black text-warning mb-0 fs-5">
+                      Set Starting Limit for All Teams
+                    </h5>
+                    <span className="text-secondary text-xs">
+                      Updates spending budget limit for all {teams.length} teams
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-close btn-close-white"
+                  onClick={() => setShowBulkLimitModal(false)}
+                  disabled={bulkLimitLoading}
+                  aria-label="Close"
+                ></button>
+              </div>
+
+              <div className="vstack gap-3">
+                <div>
+                  <label className="form-label text-light small fw-bold mb-1 d-flex align-items-center justify-content-between">
+                    <span>Spending Limit per Team (₹)</span>
+                    <span className="text-secondary text-xs">Shown to teams as budget</span>
+                  </label>
+                  <div className="d-flex flex-wrap gap-1.5 mb-2">
+                    {[11400, 15000, 20000, 25000, 50000, 100000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        className={`btn btn-xs rounded-pill px-2.5 py-1 text-xs fw-bold ${
+                          Number(bulkLimitAmount) === amt ? 'btn-warning text-dark' : 'btn-outline-secondary text-light'
+                        }`}
+                        onClick={() => setBulkLimitAmount(amt)}
+                        disabled={bulkLimitLoading}
+                      >
+                        ₹{amt.toLocaleString('en-IN')}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="input-group">
+                    <span className="input-group-text bg-dark text-warning border-secondary fw-bold">₹</span>
+                    <input
+                      type="number"
+                      min="1000"
+                      step="500"
+                      className="form-control font-monospace fw-bold"
+                      value={bulkLimitAmount}
+                      onChange={(e) => setBulkLimitAmount(Math.max(0, Number(e.target.value)))}
+                      disabled={bulkLimitLoading}
+                    />
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-3 bg-black bg-opacity-40 border border-secondary border-opacity-30 text-xs">
+                  <span className="text-secondary text-xs d-block mb-1 text-uppercase fw-bold" style={{ fontSize: '0.68rem' }}>
+                    Two-Tier Split Breakdown:
+                  </span>
+                  <div className="d-flex justify-content-between text-light">
+                    <span>Base Squad Reserve (12 slots):</span>
+                    <strong className="text-info font-monospace">₹11,400</strong>
+                  </div>
+                  <div className="d-flex justify-content-between text-light mt-0.5">
+                    <span>Extra Bidding Purse:</span>
+                    <strong className="text-warning font-monospace">
+                      ₹{Math.max(0, Number(bulkLimitAmount || 25000) - 11400).toLocaleString('en-IN')}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="form-check p-2.5 rounded-3 bg-black bg-opacity-30 border border-secondary border-opacity-25 ms-0">
+                  <input
+                    className="form-check-input ms-1 me-2"
+                    type="checkbox"
+                    id="bulkResetCheck"
+                    checked={bulkResetRemaining}
+                    onChange={(e) => setBulkResetRemaining(e.target.checked)}
+                    disabled={bulkLimitLoading}
+                  />
+                  <label className="form-check-label text-light small fw-semibold" htmlFor="bulkResetCheck">
+                    Also reset remaining purse to match this new limit
+                    <span className="text-secondary text-xs d-block fw-normal">
+                      (Recommended before auction begins)
+                    </span>
+                  </label>
+                </div>
+
+                <div className="d-flex align-items-center justify-content-end gap-2 pt-2 border-top border-secondary border-opacity-25">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 text-xs"
+                    onClick={() => setShowBulkLimitModal(false)}
+                    disabled={bulkLimitLoading}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-warning text-dark rounded-pill px-4 py-1.5 fw-bold text-xs shadow d-flex align-items-center gap-1.5"
+                    onClick={handleApplyBulkLimit}
+                    disabled={bulkLimitLoading || !bulkLimitAmount || bulkLimitAmount <= 0}
+                  >
+                    {bulkLimitLoading ? 'Applying...' : '✓ Apply to All Teams'}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
