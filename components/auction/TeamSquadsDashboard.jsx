@@ -10,6 +10,7 @@ import {
   formatCategoryLabel,
   getCategoryBadgeClass,
   getEffectiveCategoryLimits,
+  getCategoryBasePrice,
   getGenderBadge,
   computeSquadReserveNeeded,
   calculateMaxAffordableBid,
@@ -34,6 +35,7 @@ export default function TeamSquadsDashboard({
   const [liveNotification, setLiveNotification] = useState(null);
   const [soldModalData, setSoldModalData] = useState(null);
   const [unsoldModalData, setUnsoldModalData] = useState(null);
+  const [squadViewMode, setSquadViewMode] = useState('slots'); // 'slots' (Category-wise) | 'table' (Detailed accounting)
   const lastNotifIdRef = useRef(null);
 
   // Sync tab if initialTab prop changes
@@ -889,163 +891,377 @@ export default function TeamSquadsDashboard({
                   </div>
                 </div>
 
-                {/* Squad Roster & Empty Slots */}
+                {/* Squad Roster & Category-Wise Distributed Slots */}
                 <div className="auction-card p-4">
-                  <div className="d-flex align-items-center justify-content-between border-bottom border-secondary border-opacity-25 pb-3 mb-3">
+                  <div className="d-flex align-items-center justify-content-between border-bottom border-secondary border-opacity-25 pb-3 mb-3 flex-wrap gap-2">
                     <div>
-                      <h4 className="fw-extrabold text-white mb-0 fs-5">
-                        Acquired Squad Roster ({squadCount} / {maxSquad})
+                      <h4 className="fw-extrabold text-white mb-0 fs-5 d-flex align-items-center gap-2">
+                        <span>Team Squad Slots</span>
+                        <span className="badge bg-warning text-dark font-monospace px-2.5 py-0.5 rounded-pill text-xs fw-black">
+                          {squadCount} / {maxSquad} Filled
+                        </span>
                       </h4>
                       <span className="text-white-50 text-xs">
-                        Official player registrations contracted to {focusedTeam.team_name}
+                        Category-wise distributed roster slots contracted to {focusedTeam.team_name}
                       </span>
                     </div>
-                    <span className="badge bg-info text-dark rounded-pill px-3 py-1 text-xs fw-bold">
-                      {slotsRemaining} Slots Open for Hammer
-                    </span>
+
+                    <div className="d-flex align-items-center gap-2">
+                      {/* View Switcher: Category Slots (default) vs Detailed Table */}
+                      <div className="btn-group btn-group-sm" role="group" aria-label="Roster View Switcher">
+                        <button
+                          type="button"
+                          className={`btn btn-xs fw-bold px-3 py-1.5 ${
+                            squadViewMode === 'slots'
+                              ? 'btn-warning text-dark shadow-sm'
+                              : 'btn-outline-secondary text-white-50'
+                          }`}
+                          onClick={() => setSquadViewMode('slots')}
+                        >
+                          🎴 Category Slots
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-xs fw-bold px-3 py-1.5 ${
+                            squadViewMode === 'table'
+                              ? 'btn-warning text-dark shadow-sm'
+                              : 'btn-outline-secondary text-white-50'
+                          }`}
+                          onClick={() => setSquadViewMode('table')}
+                        >
+                          📊 Detailed Table
+                        </button>
+                      </div>
+
+                      <span className="badge bg-info text-dark rounded-pill px-3 py-1 text-xs fw-bold">
+                        {slotsRemaining} Slots Open for Hammer
+                      </span>
+                    </div>
                   </div>
 
-                  {squadCount === 0 ? (
-                    <div className="p-5 text-center rounded-3 bg-black bg-opacity-30 border border-secondary border-opacity-20 my-3">
-                      <div className="fs-1 mb-2">🏐</div>
-                      <h5 className="fw-bold text-white mb-1">No Players Acquired Yet</h5>
-                      <p className="text-white-50 small mb-0">
-                        {focusedTeam.team_name} currently has all {maxSquad} squad slots open and full ₹
-                        {initialPurse.toLocaleString()} purse available.
-                        <br />
-                        Successful bids from the live hammer podium will appear here automatically.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="table-responsive">
-                      <table className="table table-dark table-hover align-middle mb-0">
-                        <thead>
-                          <tr className="text-white-50 text-xs border-secondary border-opacity-25">
-                            <th scope="col" style={{ width: 50 }}>#</th>
-                            <th scope="col">Athlete</th>
-                            <th scope="col">Category</th>
-                            <th scope="col">Position</th>
-                            <th scope="col">Grade / Lot</th>
-                            <th scope="col">Height / Club</th>
-                            <th scope="col" className="text-end">Base Price (Base Cut)</th>
-                            <th scope="col" className="text-end">Hammer Price</th>
-                            <th scope="col" className="text-end">Extra Bid (Extra Cut)</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {squad.map((player, idx) => {
-                            const baseP = Number(player.base_price || 1000);
-                            const soldP = Number(player.sold_price || baseP);
-                            const premiumPercent = baseP > 0 ? Math.round(((soldP - baseP) / baseP) * 100) : 0;
-                            const badgeCls = getCategoryBadgeClass(player.player_category);
+                  {squadViewMode === 'slots' ? (
+                    /* ------------------------------------------------------------- */
+                    /* CATEGORY WISE DISTRIBUTED SQUAD SLOTS                         */
+                    /* Each slot shows: Player No, Name, and Image (thas it!)       */
+                    /* ------------------------------------------------------------- */
+                    (() => {
+                      const effLimits = getEffectiveCategoryLimits(focusedTeam, tournament);
+                      const CATEGORY_ORDER = ['icon_player', 'open', 'u21', 'u19', 'u18', 'u17', 'u14'];
+                      const sortedCategoryKeys = Array.from(
+                        new Set([
+                          ...Object.keys(effLimits),
+                          ...squad.map((p) => normalizeCategory(p.player_category)).filter(Boolean),
+                        ])
+                      ).sort((a, b) => {
+                        const ia = CATEGORY_ORDER.indexOf(a);
+                        const ib = CATEGORY_ORDER.indexOf(b);
+                        if (ia !== -1 && ib !== -1) return ia - ib;
+                        if (ia !== -1) return -1;
+                        if (ib !== -1) return 1;
+                        return a.localeCompare(b);
+                      });
+
+                      return (
+                        <div className="vstack gap-3">
+                          {sortedCategoryKeys.map((catKey) => {
+                            const catLimit = Number(effLimits[catKey]) || 0;
+                            const catPlayers = squad.filter(
+                              (p) => normalizeCategory(p.player_category) === catKey
+                            );
+                            const filledCount = catPlayers.length;
+                            const totalSlotsForCat = Math.max(catLimit, filledCount);
+                            const openSlotsCount = Math.max(0, catLimit - filledCount);
+                            const catLabel = formatCategoryLabel(catKey);
+                            const badgeCls = getCategoryBadgeClass(catKey);
+                            const basePrice = getCategoryBasePrice(catKey);
+                            const isFull = catLimit > 0 && filledCount >= catLimit;
+
+                            // If category has 0 slots configured and no acquired players, skip
+                            if (totalSlotsForCat === 0) return null;
 
                             return (
-                              <tr key={player.id} className="border-secondary border-opacity-15">
-                                <td className="text-white-50 font-monospace text-xs">{idx + 1}</td>
-                                <td>
-                                  <div className="d-flex align-items-center gap-2.5">
-                                    <div
-                                      className="rounded-circle overflow-hidden bg-dark d-flex align-items-center justify-content-center flex-shrink-0 border border-secondary border-opacity-30 shadow-sm"
-                                      style={{ width: 40, height: 40 }}
-                                    >
-                                      {player.photo_url ? (
-                                        <img
-                                          src={player.photo_url}
-                                          alt={player.full_name}
-                                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                        />
-                                      ) : (
-                                        <span className="small">🏐</span>
-                                      )}
-                                    </div>
-                                    <div>
-                                      <strong className="text-white text-sm d-block">{player.full_name}</strong>
-                                      <span className="text-white-50 text-xs">{player.district || 'Maharashtra'}</span>
-                                    </div>
-                                  </div>
-                                </td>
-                                <td>
-                                  <div className="d-flex align-items-center gap-1.5 flex-wrap">
-                                    <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(player.gender).badgeClass}`}>
-                                      {getGenderBadge(player.gender).label}
-                                    </span>
+                              <div
+                                key={catKey}
+                                className="rounded-3 border border-secondary border-opacity-30 overflow-hidden bg-black bg-opacity-30"
+                              >
+                                {/* Category Section Header */}
+                                <div className="d-flex align-items-center justify-content-between p-2.5 px-3 bg-dark bg-opacity-60 border-bottom border-secondary border-opacity-25 flex-wrap gap-2">
+                                  <div className="d-flex align-items-center gap-2">
                                     <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${badgeCls}`}>
-                                      {formatCategoryLabel(player.player_category)}
+                                      {catLabel}
+                                    </span>
+                                    {basePrice > 0 && (
+                                      <span className="text-white-50 text-xs font-monospace">
+                                        · Base: ₹{basePrice.toLocaleString('en-IN')}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="d-flex align-items-center gap-2">
+                                    <span
+                                      className={`badge rounded-pill text-xs fw-bold px-2.5 py-1 ${
+                                        isFull
+                                          ? 'bg-success text-white shadow-sm'
+                                          : filledCount > 0
+                                          ? 'bg-info text-dark'
+                                          : 'bg-secondary bg-opacity-40 text-white-50'
+                                      }`}
+                                    >
+                                      {filledCount} / {catLimit} Slots {isFull ? '✓ FULL' : 'Filled'}
                                     </span>
                                   </div>
-                                </td>
-                                <td>
-                                  <span className="badge bg-secondary bg-opacity-25 text-light text-capitalize px-2 py-0.5 rounded-pill text-xs">
-                                    {player.playing_position?.replace('_', ' ')}
-                                  </span>
-                                </td>
-                                <td>
-                                  <div className="text-xs">
-                                    <span className="text-light fw-bold">{player.player_grade || 'Grade A'}</span>
-                                    <span className="text-white-50 d-block">Lot #{player.lot_number || 1}</span>
-                                  </div>
-                                </td>
-                                <td>
-                                  <div className="text-xs">
-                                    <span className="text-light">{player.height_cm ? `${player.height_cm} cm` : '—'}</span>
-                                    <span className="text-white-50 d-block text-truncate" style={{ maxWidth: 140 }}>
-                                      {player.team_name || 'Individual'}
-                                    </span>
-                                  </div>
-                                </td>
-                                {(() => {
-                                  const split = splitPurchaseAmount(soldP, player);
-                                  return (
-                                    <>
-                                      <td className="text-end font-monospace text-xs">
-                                        <span className="text-info fw-bold">₹{split.baseCut.toLocaleString()}</span>
-                                        <span className="text-white-50 d-block" style={{ fontSize: '0.68rem' }}>from ₹11.4k base</span>
-                                      </td>
-                                      <td className="text-end">
-                                        <span className="badge bg-success-subtle text-success border border-success-subtle px-3 py-1.5 text-xs fw-extrabold font-monospace">
-                                          ₹{soldP.toLocaleString()}
-                                        </span>
-                                      </td>
-                                      <td className="text-end text-xs font-monospace">
-                                        {split.extraCut > 0 ? (
-                                          <div>
-                                            <span className="text-warning fw-bold">+₹{split.extraCut.toLocaleString()}</span>
-                                            <span className="text-white-50 d-block" style={{ fontSize: '0.68rem' }}>from ₹13.6k extra</span>
+                                </div>
+
+                                {/* Category Slots Grid */}
+                                <div className="p-3">
+                                  <div className="row g-2.5">
+                                    {/* 1. Filled Slots: Players Acquired in this Category */}
+                                    {catPlayers.map((player, pIdx) => {
+                                      const playerPhoto =
+                                        player.photo_url || player.photo || player.image_url || '';
+                                      const playerNoDisplay = player.playerno
+                                        ? `#${player.playerno}`
+                                        : player.lot_number
+                                        ? `Lot #${player.lot_number}`
+                                        : `#${pIdx + 1}`;
+
+                                      return (
+                                        <div
+                                          key={player.id}
+                                          className="col-12 col-sm-6 col-md-4 col-xl-3"
+                                        >
+                                          <div
+                                            className="h-100 p-2.5 rounded-3 bg-dark bg-opacity-70 border border-secondary border-opacity-40 d-flex align-items-center gap-2.5 shadow-sm hover-border-warning transition-all"
+                                            style={{ minHeight: 74 }}
+                                          >
+                                            {/* Player Image */}
+                                            <div
+                                              className="rounded-3 overflow-hidden bg-black d-flex align-items-center justify-content-center flex-shrink-0 border border-warning border-opacity-50 shadow-sm"
+                                              style={{ width: 52, height: 52 }}
+                                            >
+                                              {playerPhoto ? (
+                                                <img
+                                                  src={playerPhoto}
+                                                  alt={player.full_name}
+                                                  style={{
+                                                    width: '100%',
+                                                    height: '100%',
+                                                    objectFit: 'cover',
+                                                  }}
+                                                />
+                                              ) : (
+                                                <span className="fs-4 text-white-50">👤</span>
+                                              )}
+                                            </div>
+
+                                            {/* Player No and Name ("thas it!") */}
+                                            <div className="min-w-0 flex-grow-1">
+                                              <div className="d-flex align-items-center gap-1.5 mb-0.5">
+                                                <span className="badge bg-warning text-dark font-monospace fw-black text-xs px-2 py-0.5 rounded-pill shadow-sm">
+                                                  {playerNoDisplay}
+                                                </span>
+                                                <span
+                                                  className="text-white-50 text-xs font-monospace"
+                                                  style={{ fontSize: '0.68rem' }}
+                                                >
+                                                  Slot #{pIdx + 1}
+                                                </span>
+                                              </div>
+                                              <strong
+                                                className="text-white text-sm d-block text-truncate fw-bold"
+                                                title={player.full_name}
+                                              >
+                                                {player.full_name}
+                                              </strong>
+                                            </div>
                                           </div>
-                                        ) : (
-                                          <span className="text-white-50">₹0 (Base Only)</span>
-                                        )}
-                                      </td>
-                                    </>
-                                  );
-                                })()}
-                              </tr>
+                                        </div>
+                                      );
+                                    })}
+
+                                    {/* 2. Open Slots in this Category */}
+                                    {Array.from({ length: openSlotsCount }).map((_, i) => (
+                                      <div
+                                        key={`empty-${catKey}-${i}`}
+                                        className="col-12 col-sm-6 col-md-4 col-xl-3"
+                                      >
+                                        <div
+                                          className="h-100 p-2.5 rounded-3 bg-black bg-opacity-20 border border-secondary border-opacity-20 border-dashed d-flex align-items-center gap-2.5"
+                                          style={{ minHeight: 74 }}
+                                        >
+                                          <div
+                                            className="rounded-3 bg-dark bg-opacity-30 border border-secondary border-opacity-20 d-flex align-items-center justify-content-center flex-shrink-0 text-white-50 opacity-40"
+                                            style={{ width: 52, height: 52 }}
+                                          >
+                                            <span className="fs-5">🏐</span>
+                                          </div>
+                                          <div className="min-w-0 flex-grow-1">
+                                            <div className="d-flex align-items-center gap-1.5 mb-1">
+                                              <span className="badge bg-secondary bg-opacity-25 text-white-50 font-monospace text-xs px-2 py-0.5 rounded-pill">
+                                                Slot #{filledCount + i + 1}
+                                              </span>
+                                            </div>
+                                            <span className="text-white-50 text-xs d-block">
+                                              Open for Bid
+                                            </span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
                             );
                           })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    /* ------------------------------------------------------------- */
+                    /* DETAILED TABLE VIEW (ACCOUNTING & STATS BREAKDOWN)           */
+                    /* ------------------------------------------------------------- */
+                    <>
+                      {squadCount === 0 ? (
+                        <div className="p-5 text-center rounded-3 bg-black bg-opacity-30 border border-secondary border-opacity-20 my-3">
+                          <div className="fs-1 mb-2">🏐</div>
+                          <h5 className="fw-bold text-white mb-1">No Players Acquired Yet</h5>
+                          <p className="text-white-50 small mb-0">
+                            {focusedTeam.team_name} currently has all {maxSquad} squad slots open and full ₹
+                            {initialPurse.toLocaleString()} purse available.
+                            <br />
+                            Successful bids from the live hammer podium will appear here automatically.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="table-responsive">
+                          <table className="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                              <tr className="text-white-50 text-xs border-secondary border-opacity-25">
+                                <th scope="col" style={{ width: 50 }}>#</th>
+                                <th scope="col">Athlete</th>
+                                <th scope="col">Category</th>
+                                <th scope="col">Position</th>
+                                <th scope="col">Grade / Lot</th>
+                                <th scope="col">Height / Club</th>
+                                <th scope="col" className="text-end">Base Price (Base Cut)</th>
+                                <th scope="col" className="text-end">Hammer Price</th>
+                                <th scope="col" className="text-end">Extra Bid (Extra Cut)</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {squad.map((player, idx) => {
+                                const baseP = Number(player.base_price || 1000);
+                                const soldP = Number(player.sold_price || baseP);
+                                const badgeCls = getCategoryBadgeClass(player.player_category);
 
-                  {/* Open Unfilled Slots Preview */}
-                  {slotsRemaining > 0 && (
-                    <div className="mt-4 pt-3 border-top border-secondary border-opacity-20">
-                      <span className="text-white-50 text-xs d-block mb-2.5 text-uppercase fw-semibold" style={{ letterSpacing: '0.04em' }}>
-                        Remaining Squad Slots to Fill ({slotsRemaining} Available)
-                      </span>
-                      <div className="row g-2">
-                        {Array.from({ length: slotsRemaining }).map((_, i) => (
-                          <div key={i} className="col-6 col-sm-4 col-md-3 col-xl-2">
-                            <div className="p-2.5 rounded-3 bg-black bg-opacity-20 border border-secondary border-opacity-20 border-dashed text-center">
-                              <span className="text-white-50 text-xs d-block">Slot #{squadCount + i + 1}</span>
-                              <span className="badge bg-secondary bg-opacity-30 text-white-50 rounded-pill text-xs mt-1">
-                                Open for Bid
-                              </span>
-                            </div>
+                                return (
+                                  <tr key={player.id} className="border-secondary border-opacity-15">
+                                    <td className="text-white-50 font-monospace text-xs">{idx + 1}</td>
+                                    <td>
+                                      <div className="d-flex align-items-center gap-2.5">
+                                        <div
+                                          className="rounded-circle overflow-hidden bg-dark d-flex align-items-center justify-content-center flex-shrink-0 border border-secondary border-opacity-30 shadow-sm"
+                                          style={{ width: 40, height: 40 }}
+                                        >
+                                          {player.photo_url ? (
+                                            <img
+                                              src={player.photo_url}
+                                              alt={player.full_name}
+                                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                            />
+                                          ) : (
+                                            <span className="small">🏐</span>
+                                          )}
+                                        </div>
+                                        <div>
+                                          <strong className="text-white text-sm d-block">{player.full_name}</strong>
+                                          <span className="text-white-50 text-xs">{player.district || 'Maharashtra'}</span>
+                                        </div>
+                                      </div>
+                                    </td>
+                                    <td>
+                                      <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                                        <span className={`badge px-2 py-0.5 rounded-pill text-xs fw-bold ${getGenderBadge(player.gender).badgeClass}`}>
+                                          {getGenderBadge(player.gender).label}
+                                        </span>
+                                        <span className={`badge px-2.5 py-1 rounded-pill text-xs fw-bold ${badgeCls}`}>
+                                          {formatCategoryLabel(player.player_category)}
+                                        </span>
+                                      </div>
+                                    </td>
+                                    <td>
+                                      <span className="badge bg-secondary bg-opacity-25 text-light text-capitalize px-2 py-0.5 rounded-pill text-xs">
+                                        {player.playing_position?.replace('_', ' ')}
+                                      </span>
+                                    </td>
+                                    <td>
+                                      <div className="text-xs">
+                                        <span className="text-light fw-bold">{player.player_grade || 'Grade A'}</span>
+                                        <span className="text-white-50 d-block">Lot #{player.lot_number || 1}</span>
+                                      </div>
+                                    </td>
+                                    <td>
+                                      <div className="text-xs">
+                                        <span className="text-light">{player.height_cm ? `${player.height_cm} cm` : '—'}</span>
+                                        <span className="text-white-50 d-block text-truncate" style={{ maxWidth: 140 }}>
+                                          {player.team_name || 'Individual'}
+                                        </span>
+                                      </div>
+                                    </td>
+                                    {(() => {
+                                      const split = splitPurchaseAmount(soldP, player);
+                                      return (
+                                        <>
+                                          <td className="text-end font-monospace text-xs">
+                                            <span className="text-info fw-bold">₹{split.baseCut.toLocaleString()}</span>
+                                            <span className="text-white-50 d-block" style={{ fontSize: '0.68rem' }}>from ₹11.4k base</span>
+                                          </td>
+                                          <td className="text-end">
+                                            <span className="badge bg-success-subtle text-success border border-success-subtle px-3 py-1.5 text-xs fw-extrabold font-monospace">
+                                              ₹{soldP.toLocaleString()}
+                                            </span>
+                                          </td>
+                                          <td className="text-end text-xs font-monospace">
+                                            {split.extraCut > 0 ? (
+                                              <div>
+                                                <span className="text-warning fw-bold">+₹{split.extraCut.toLocaleString()}</span>
+                                                <span className="text-white-50 d-block" style={{ fontSize: '0.68rem' }}>from ₹13.6k extra</span>
+                                              </div>
+                                            ) : (
+                                              <span className="text-white-50">₹0 (Base Only)</span>
+                                            )}
+                                          </td>
+                                        </>
+                                      );
+                                    })()}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      {/* Open Unfilled Slots Preview in Table Mode */}
+                      {slotsRemaining > 0 && (
+                        <div className="mt-4 pt-3 border-top border-secondary border-opacity-20">
+                          <span className="text-white-50 text-xs d-block mb-2.5 text-uppercase fw-semibold" style={{ letterSpacing: '0.04em' }}>
+                            Remaining Squad Slots to Fill ({slotsRemaining} Available)
+                          </span>
+                          <div className="row g-2">
+                            {Array.from({ length: slotsRemaining }).map((_, i) => (
+                              <div key={i} className="col-6 col-sm-4 col-md-3 col-xl-2">
+                                <div className="p-2.5 rounded-3 bg-black bg-opacity-20 border border-secondary border-opacity-20 border-dashed text-center">
+                                  <span className="text-white-50 text-xs d-block">Slot #{squadCount + i + 1}</span>
+                                  <span className="badge bg-secondary bg-opacity-30 text-white-50 rounded-pill text-xs mt-1">
+                                    Open for Bid
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

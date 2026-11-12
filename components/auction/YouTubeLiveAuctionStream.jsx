@@ -267,6 +267,18 @@ export default function YouTubeLiveAuctionStream({
   const handleAdminQuickBid = async (teamId) => {
     const targetTeamId = teamId || adminSelectedTeamId;
     if (!targetTeamId || !activePlayer) return;
+
+    const teamObj = teams.find((t) => String(t.id) === String(targetTeamId));
+    if (teamObj) {
+      const playerBase = Number(activePlayer.base_price || 1000);
+      const extraReq = Math.max(0, nextMinBid - playerBase);
+      const remainingExtra = Number(teamObj.remaining_extra_purse !== undefined ? teamObj.remaining_extra_purse : 13600);
+      if (extraReq > remainingExtra) {
+        setAdminActionFeedback(`❌ Extra limit exceeded: ₹${nextMinBid.toLocaleString('en-IN')} requires ₹${extraReq.toLocaleString('en-IN')} extra (₹${remainingExtra.toLocaleString('en-IN')} left in ₹13.6k pool)`);
+        return;
+      }
+    }
+
     setAdminActionLoading(true);
     setAdminActionFeedback('');
     try {

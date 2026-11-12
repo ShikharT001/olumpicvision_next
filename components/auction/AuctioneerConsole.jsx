@@ -383,12 +383,46 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
       return;
     }
 
-    // Open Admin Authority: Do not block bids for price/purse/reserve limits
+    if (highestTeam?.id === team.id) {
+      setError(`${team.team_name} is already the highest bidder for this player at ₹${currentBid.toLocaleString('en-IN')}.`);
+      setActionLoading(false);
+      return;
+    }
+
+    // Two-Tier Budget & Extra Pool (₹13,600 Max) Calculations:
+    const remainingExtraNum = Number(team.remaining_extra_purse !== undefined ? team.remaining_extra_purse : 13600);
+    const remainingBaseNum = Number(team.remaining_base_purse !== undefined ? team.remaining_base_purse : 11400);
+    const initialExtraNum = Number(team.initial_extra_purse || 13600);
+    const extraRequired = Math.max(0, bidToPlace - playerBasePrice);
+    const baseRequired = Math.min(bidToPlace, playerBasePrice);
+
+    // Hard Stop: ONLY disable and block when team's all money is completely empty!
+    if (bidToPlace > remainingPurseNum || remainingPurseNum <= 0) {
+      setError(
+        `Cannot place bid: ${team.team_name}'s total purse is empty (Remaining: ₹${remainingPurseNum.toLocaleString('en-IN')}). Cannot place ₹${bidToPlace.toLocaleString('en-IN')} bid.`
+      );
+      setActionLoading(false);
+      return;
+    }
+
+    // Red notification flags for Extra Pool (Do NOT disable/block for admin; calculations continue)
+    const isOverExtraLimit = (extraRequired > remainingExtraNum) || (remainingExtraNum <= 0);
+    const currentExtraSpent = Math.max(0, initialExtraNum - remainingExtraNum);
+    const is80PercentExtra = (currentExtraSpent + extraRequired) >= (0.8 * initialExtraNum);
+
+    if (isOverExtraLimit) {
+      setActionMessage(
+        `🛑 RED NOTICE: ${team.team_name} has reached the ₹${initialExtraNum.toLocaleString('en-IN')} Extra Pool limit (requires ₹${extraRequired.toLocaleString('en-IN')} extra). Calculations continue — team will only be disabled when total purse is empty.`
+      );
+    } else if (is80PercentExtra) {
+      setActionMessage(
+        `⚠️ WARNING: ${team.team_name} has used over 80% of their ₹${initialExtraNum.toLocaleString('en-IN')} Extra Pool (₹${remainingExtraNum.toLocaleString('en-IN')} remaining).`
+      );
+    }
+
     const maxAffordable = calculateMaxAffordableBid(team, tournament, currentPlayer);
-    if (remainingPurseNum < bidToPlace) {
-      setActionMessage(`Notice: Admin Override — ${team.team_name} bid of ₹${bidToPlace.toLocaleString('en-IN')} exceeds remaining budget (₹${remainingPurseNum.toLocaleString('en-IN')} left).`);
-    } else if (bidToPlace > maxAffordable) {
-      setActionMessage(`Notice: Admin Override — ${team.team_name} bid of ₹${bidToPlace.toLocaleString('en-IN')} exceeds squad reserve guidelines.`);
+    if (bidToPlace > maxAffordable) {
+      setActionMessage(`Notice: Squad Reserve — ${team.team_name} bid of ₹${bidToPlace.toLocaleString('en-IN')} exceeds squad reserve guidelines (₹${maxAffordable.toLocaleString('en-IN')}).`);
     }
 
     // Validate category limits
@@ -1947,10 +1981,24 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                   const isMyTeam = loggedTeam && (loggedTeam.id === team.id || loggedTeam.code === team.team_code);
                   const bidAmountToPlace = customBidInput ? Number(customBidInput) : nextMinBid;
                   const remainingPurseNum = Number(String(team.remaining_purse || 0).replace(/[^0-9.-]+/g, '')) || 0;
+                  const remainingExtraNum = Number(team.remaining_extra_purse !== undefined ? team.remaining_extra_purse : 13600);
+                  const remainingBaseNum = Number(team.remaining_base_purse !== undefined ? team.remaining_base_purse : 11400);
+                  const initialExtraNum = Number(team.initial_extra_purse || 13600);
+                  const extraSpentNum = Math.max(0, initialExtraNum - remainingExtraNum);
+                  const is80PercentExtraUsed = extraSpentNum >= 0.8 * initialExtraNum;
+                  const is100PercentExtraExhausted = remainingExtraNum <= 0;
+
+                  const playerBasePrice = Number(activePlayer?.base_price || 1000);
+                  const extraRequired = Math.max(0, bidAmountToPlace - playerBasePrice);
+                  const baseRequired = Math.min(bidAmountToPlace, playerBasePrice);
+
                   const maxSquad = Number(team.max_squad_size) || Number(tournament?.max_squad_size) || 12;
                   const squadCount = Number(team.squad_count) || 0;
-                  const hasPurse = remainingPurseNum >= bidAmountToPlace;
                   const isFull = squadCount >= maxSquad;
+
+                  const hasExtraPurse = remainingExtraNum >= extraRequired;
+                  const hasBasePurse = remainingBaseNum >= baseRequired;
+                  const hasPurse = remainingPurseNum >= bidAmountToPlace;
 
                   const maxAffordable = calculateMaxAffordableBid(team, tournament, activePlayer);
                   const reserveNeeded = computeSquadReserveNeeded(team, tournament, activePlayer);
@@ -1964,15 +2012,28 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                     : 0;
                   const isCatFull = maxCatAllowed !== null && currentCatCount >= maxCatAllowed;
 
+                  const canPlaceBid = isAdmin
+                    ? (hasPurse && !isFull && !isCatFull && !isHigh)
+                    : (hasPurse && hasExtraPurse && hasBasePurse && !isFull && !isCatFull && !isHigh);
+
+                  const isOverExtraLimit = !hasExtraPurse || remainingExtraNum <= 0;
+
                   return (
                     <div key={team.id} className="col-12 col-sm-6">
                       <button
                         type="button"
-                        className={`team-paddle-btn w-100 ${!isAdmin ? 'is-view-only' : ''} ${isHigh ? 'is-highest-bidder' : ''} ${(!hasPurse || isFull || isCatFull || isOverReserve) && !isAdmin ? 'opacity-75' : ''}`}
+                        className={`team-paddle-btn w-100 ${!isAdmin ? 'is-view-only' : ''} ${isHigh ? 'is-highest-bidder' : ''} ${
+                          (!canPlaceBid && isAdmin) ? 'opacity-60' : ''
+                        }`}
                         style={{
                           '--team-color': team.primary_color || '#0d6efd',
-                          cursor: isCatFull ? 'not-allowed' : 'pointer',
-                          ...(isMyTeam
+                          cursor: !canPlaceBid ? 'not-allowed' : 'pointer',
+                          ...(isOverExtraLimit && !isHigh && hasPurse
+                            ? {
+                                border: '2px solid #ef4444',
+                                boxShadow: '0 0 14px rgba(239, 68, 68, 0.45)',
+                              }
+                            : isMyTeam
                             ? {
                                 border: '2px solid #06b6d4',
                                 boxShadow: '0 0 16px rgba(6, 182, 212, 0.4)',
@@ -1980,20 +2041,22 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                             : {}),
                         }}
                         onClick={() => handleTeamPaddleClick(team)}
-                        disabled={actionLoading}
+                        disabled={actionLoading || (!canPlaceBid && isAdmin)}
                         title={
                           !isAdmin
                             ? 'Click to unlock admin bidding controls'
                             : !activePlayer
                             ? 'Bring a player to the podium first (click for instructions)'
+                            : isHigh
+                            ? `★ Already holding highest bid (₹${currentBid.toLocaleString('en-IN')})`
+                            : !hasPurse
+                            ? `⛔ All money empty: Only ₹${remainingPurseNum.toLocaleString('en-IN')} left (cannot afford ₹${bidAmountToPlace.toLocaleString('en-IN')})`
                             : isCatFull
                             ? `Category limit reached: ${formatCategoryLabel(activePlayer.player_category)} (${currentCatCount}/${maxCatAllowed})`
-                            : isOverReserve
-                            ? `Squad guideline ₹${maxAffordable.toLocaleString('en-IN')} (Click to place with Admin Override)`
-                            : !hasPurse
-                            ? `Budget limit reached (₹${remainingPurseNum.toLocaleString()} remaining) — Click to place with Admin Authority`
                             : isFull
                             ? `Squad limit reached (${squadCount}/${maxSquad})`
+                            : isOverExtraLimit
+                            ? `🛑 RED NOTICE: Extra Pool Limit Reached (Requires ₹${extraRequired.toLocaleString('en-IN')} extra · ₹${remainingExtraNum.toLocaleString('en-IN')} left in ₹${initialExtraNum.toLocaleString('en-IN')} pool). Bidding continues until purse empty.`
                             : `Raise paddle: Place ₹${bidAmountToPlace.toLocaleString()} bid for ${team.team_name}`
                         }
                       >
@@ -2060,9 +2123,20 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                         </div>
 
                         <div className="d-flex align-items-center justify-content-between text-xs mt-0.5">
-                          <span className="text-warning fw-semibold" style={{ fontSize: '0.7rem' }}>Extra Pool (₹13.6k):</span>
-                          <span className={`fw-black font-monospace ${Number(team.remaining_extra_purse ?? 13600) <= 0 ? 'text-danger' : 'text-warning'}`}>
-                            ₹{formatRupees(team.remaining_extra_purse ?? 13600)}
+                          <div className="d-flex align-items-center gap-1">
+                            <span className="text-warning fw-semibold" style={{ fontSize: '0.7rem' }}>Extra Pool (₹13.6k):</span>
+                            {is100PercentExtraExhausted ? (
+                              <span className="badge bg-danger text-white px-1.5 py-0 rounded text-2xs fw-bold" style={{ fontSize: '0.62rem' }}>
+                                EXHAUSTED
+                              </span>
+                            ) : is80PercentExtraUsed ? (
+                              <span className="badge bg-warning text-dark px-1.5 py-0 rounded text-2xs fw-bold" style={{ fontSize: '0.62rem' }}>
+                                ⚠️ 80% USED
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className={`fw-black font-monospace ${is100PercentExtraExhausted ? 'text-danger' : is80PercentExtraUsed ? 'text-warning' : 'text-light'}`}>
+                            ₹{formatRupees(remainingExtraNum)}
                           </span>
                         </div>
 
@@ -2075,20 +2149,44 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
 
                         {remainingPurseNum <= 0 ? (
                           <div className="text-danger small mt-1 fw-bold text-start" style={{ fontSize: '0.72rem' }}>
-                            🛑 Team budget limit reached (Admin can override or increase limit)
+                            🛑 Team budget limit reached (Admin can grant emergency funds)
                           </div>
                         ) : isOverReserve && hasPurse ? (
                           <div className="text-warning small mt-1 text-start" style={{ fontSize: '0.72rem' }}>
-                            ℹ️ Guideline reserve: ₹{formatRupees(reserveNeeded)} (Admin override allowed)
+                            ℹ️ Guideline reserve: ₹{formatRupees(reserveNeeded)}
                           </div>
                         ) : null}
 
                         {isAdmin ? (
                           <div className="mt-2 pt-1 border-top border-secondary border-opacity-15 d-flex align-items-center justify-content-between">
                             <span className="text-white-50 text-xs">Raise Paddle:</span>
-                            <span className="badge bg-primary text-white px-2 py-0.5 rounded-pill text-xs fw-bold">
-                              +₹{bidAmountToPlace.toLocaleString()} ↗
-                            </span>
+                            {isHigh ? (
+                              <span className="badge bg-warning text-dark px-2 py-0.5 rounded-pill text-xs fw-black">
+                                Holding Bid ★
+                              </span>
+                            ) : !hasPurse ? (
+                              <span className="badge bg-danger text-white px-2 py-0.5 rounded-pill text-xs fw-bold">
+                                All Money Empty ⛔
+                              </span>
+                            ) : isFull ? (
+                              <span className="badge bg-secondary text-white px-2 py-0.5 rounded-pill text-xs fw-bold">
+                                Squad Full
+                              </span>
+                            ) : isCatFull ? (
+                              <span className="badge bg-danger text-white px-2 py-0.5 rounded-pill text-xs fw-bold">
+                                Cat Full
+                              </span>
+                            ) : isOverExtraLimit ? (
+                              <span className="badge bg-danger text-white px-2 py-0.5 rounded-pill text-xs fw-bold shadow-sm d-flex align-items-center gap-1">
+                                <span>🛑 LIMIT REACHED</span>
+                                <span className="opacity-75">|</span>
+                                <span>+₹{bidAmountToPlace.toLocaleString()} ↗</span>
+                              </span>
+                            ) : (
+                              <span className="badge bg-primary text-white px-2 py-0.5 rounded-pill text-xs fw-bold">
+                                +₹{bidAmountToPlace.toLocaleString()} ↗
+                              </span>
+                            )}
                           </div>
                         ) : (
                           <div className="mt-2 pt-1 border-top border-secondary border-opacity-15 d-flex align-items-center justify-content-between">
@@ -2105,13 +2203,32 @@ export default function AuctioneerConsole({ initialData, role = 'admin', isAdmin
                           </div>
                         )}
 
-                        {!hasPurse && (
-                          <div className="text-danger small mt-1.5 fw-semibold" style={{ fontSize: '0.74rem' }}>
-                            ⚠️ Insufficient Purse for ₹{bidAmountToPlace.toLocaleString()}
+                        {isOverExtraLimit && !isHigh && hasPurse && (
+                          <div
+                            className="text-danger small mt-1.5 fw-bold text-start p-1.5 rounded bg-danger bg-opacity-10 border border-danger border-opacity-30"
+                            style={{ fontSize: '0.74rem' }}
+                          >
+                            🛑 <strong>Red Notice:</strong> Extra limit reached (+₹{formatRupees(extraRequired)} extra · pool ₹13.6k). Bidding continues until all money empty.
+                          </div>
+                        )}
+                        {!hasPurse && !isHigh && (
+                          <div
+                            className="text-danger small mt-1.5 fw-bold text-start p-1.5 rounded bg-danger bg-opacity-20 border border-danger"
+                            style={{ fontSize: '0.74rem' }}
+                          >
+                            ⛔ <strong>Disabled:</strong> All money empty (Remaining: ₹{formatRupees(remainingPurseNum)}).
+                          </div>
+                        )}
+                        {is80PercentExtraUsed && !isOverExtraLimit && !isHigh && (
+                          <div
+                            className="text-warning small mt-1.5 fw-semibold text-start p-1 rounded bg-warning bg-opacity-10 border border-warning border-opacity-25"
+                            style={{ fontSize: '0.72rem' }}
+                          >
+                            ⚠️ <strong>80% Warning:</strong> ₹{formatRupees(remainingExtraNum)} left of ₹13.6k extra pool.
                           </div>
                         )}
                         {isFull && (
-                          <div className="text-danger small mt-1.5 fw-semibold" style={{ fontSize: '0.74rem' }}>
+                          <div className="text-danger small mt-1.5 fw-semibold text-start" style={{ fontSize: '0.74rem' }}>
                             ⚠️ Squad Limit Reached ({squadCount}/{maxSquad})
                           </div>
                         )}
