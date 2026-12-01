@@ -166,6 +166,14 @@ function rowMatchesFilters(row, query, checkboxFilters) {
   return true;
 }
 
+function getAdminDocumentHref(url) {
+  if (typeof url !== 'string') return url;
+  if (url.startsWith('https://res.cloudinary.com/')) {
+    return `/api/admin/document?url=${encodeURIComponent(url)}`;
+  }
+  return url;
+}
+
 function formatValue(value, column) {
   if (value === null || value === undefined) {
     return <span style={{ color: '#94a3b8' }}>-</span>;
@@ -199,7 +207,7 @@ function formatValue(value, column) {
 
   if ((column === 'document_url' || column === 'partner_document_url' || column === 'payment_screenshot_url') && strVal.startsWith('http')) {
     return (
-      <a href={strVal} target="_blank" rel="noopener noreferrer" style={{ color: '#0d6efd', fontSize: 12 }}>
+      <a href={getAdminDocumentHref(strVal)} target="_blank" rel="noopener noreferrer" style={{ color: '#0d6efd', fontSize: 12 }}>
         {column === 'payment_screenshot_url' ? 'View Slip ↗' : 'View Doc ↗'}
       </a>
     );
@@ -231,8 +239,12 @@ function formatDetailValue(value, key) {
   }
 
   if (typeof value === 'string' && value.startsWith('http')) {
+    const href =
+      key === 'document_url' || key === 'partner_document_url' || key === 'payment_screenshot_url'
+        ? getAdminDocumentHref(value)
+        : value;
     return (
-      <a href={value} target="_blank" rel="noopener noreferrer" style={{ color: '#0d6efd', wordBreak: 'break-all' }}>
+      <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: '#0d6efd', wordBreak: 'break-all' }}>
         {value.length > 60 ? value.slice(0, 60) + '…' : value} ↗
       </a>
     );
