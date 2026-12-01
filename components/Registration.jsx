@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { MARATHON_EVENT, RACE_CATEGORIES } from '@/lib/marathon';
+import { AGE_CATEGORIES, MARATHON_EVENT, RACE_CATEGORIES } from '@/lib/marathon';
 import { useMarathonModal } from '@/components/MarathonModalContext';
 
 const PARTNER_LOGOS = [
@@ -205,6 +205,29 @@ export default function RegistrationSection() {
                             <i className="fa-solid fa-trophy" aria-hidden="true"></i>
                             <span>{cat.distanceKm} KM</span>
                           </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Age Categories Overview */}
+                    <div className="mb-4">
+                      <p className="small fw-bold text-uppercase text-secondary mb-2">
+                        Age Categories (Auto-assigned by DOB):
+                      </p>
+                      <div className="d-flex flex-wrap gap-2">
+                        {AGE_CATEGORIES.map((ageCat) => (
+                          <span
+                            key={ageCat.value}
+                            className="badge rounded-pill px-3 py-2 fw-semibold border"
+                            style={{
+                              backgroundColor: '#f8fafc',
+                              color: '#0b2d6b',
+                              borderColor: '#cbd5e1',
+                              fontSize: '0.78rem',
+                            }}
+                          >
+                            {ageCat.shortLabel} ({ageCat.ageRangeLabel})
+                          </span>
                         ))}
                       </div>
                     </div>

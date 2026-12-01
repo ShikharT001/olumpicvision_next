@@ -28,6 +28,7 @@ const CHECKBOX_COLUMN_PRIORITY = [
   'registration_payment_status',
   'transaction_status',
   'status',
+  'age_category',
   'category_code',
   'category_label',
   'gender_allowed',

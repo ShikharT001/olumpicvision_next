@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS registrations (
   date_of_birth         DATE NOT NULL,
   gender                TEXT NOT NULL CHECK (gender IN ('male', 'female', 'other')),
   school_college_name   TEXT,
+  age_category          TEXT,
   category_code         TEXT NOT NULL REFERENCES race_categories(code),
 
   registration_status   TEXT DEFAULT 'pending' CHECK (registration_status IN ('pending','confirmed','cancelled')),
@@ -83,6 +84,7 @@ ALTER TABLE registrations
 -- Migration: add document URL columns if they don't exist yet
 ALTER TABLE registrations
   ADD COLUMN IF NOT EXISTS email TEXT,
+  ADD COLUMN IF NOT EXISTS age_category TEXT,
   ADD COLUMN IF NOT EXISTS document_url TEXT,
   ADD COLUMN IF NOT EXISTS partner_document_url TEXT,
   ADD COLUMN IF NOT EXISTS payment_screenshot_url TEXT;
@@ -153,6 +155,7 @@ SELECT
   r.date_of_birth,
   DATE_PART('year', AGE(r.date_of_birth))::INT AS age,
   r.school_college_name,
+  r.age_category,
   r.category_code,
   rc.label AS category_label,
   rc.distance_km,

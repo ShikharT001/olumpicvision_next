@@ -2,8 +2,11 @@ import { NextResponse } from 'next/server';
 import {
   MARATHON_EVENT,
   TSHIRT_SIZES,
+  getAgeCategoryDisplayLabel,
+  getAvailableAgeCategories,
   getCategoryByCode,
   getCategoryFeePaise,
+  isAllowedAgeCategoryForParticipant,
   isAllowedCategoryForParticipant,
 } from '@/lib/marathon';
 import { getDbClient } from '@/lib/postgres';
@@ -11,6 +14,18 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const maxDuration = 15;
+
+let ageCategoryColumnEnsured = false;
+
+async function ensureAgeCategoryColumn(client) {
+  if (ageCategoryColumnEnsured) return;
+  try {
+    await client.query(`ALTER TABLE registrations ADD COLUMN IF NOT EXISTS age_category TEXT`);
+    ageCategoryColumnEnsured = true;
+  } catch (err) {
+    console.warn('Could not auto-ensure age_category column:', err.message);
+  }
+}
 
 export async function POST(request) {
   const ip = getClientIp(request);
@@ -38,6 +53,7 @@ export async function POST(request) {
       dob,
       gender,
       school,
+      ageCategory,
       category,
       tshirtSize,
       documentUrl,
@@ -78,7 +94,17 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Please enter a valid date of birth.' }, { status: 400 });
     }
 
-    if (!isAllowedCategoryForParticipant({ dob, gender, category })) {
+    const resolvedAgeCategory =
+      ageCategory || getAvailableAgeCategories({ dob, gender })[0]?.value || '';
+
+    if (!resolvedAgeCategory || !isAllowedAgeCategoryForParticipant({ dob, gender, ageCategory: resolvedAgeCategory })) {
+      return NextResponse.json(
+        { error: 'Selected age category is not eligible for your Date of Birth (minimum age 5 years on race day).' },
+        { status: 400 }
+      );
+    }
+
+    if (!isAllowedCategoryForParticipant({ dob, gender, category, ageCategory: resolvedAgeCategory })) {
       return NextResponse.json(
         { error: 'Please select a valid race distance (3 KM, 4 KM, 5 KM, 6 KM, or 8 KM) and ensure age is at least 5 years.' },
         { status: 400 }
@@ -104,6 +130,7 @@ export async function POST(request) {
     }
 
     client = await getDbClient();
+    await ensureAgeCategoryColumn(client);
 
     try {
       await client.query('BEGIN');
@@ -129,12 +156,12 @@ export async function POST(request) {
         `INSERT INTO registrations
           (
             full_name, email, mobile_no, emergency_contact, date_of_birth, gender,
-            school_college_name, category_code, event_slug, pledge_accepted,
+            school_college_name, age_category, category_code, event_slug, pledge_accepted,
             registration_status, payment_required, payment_status,
             fee_amount_paise, document_url, tshirt_size
           )
          VALUES
-          ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', false, 'not_required', $11, $12, $13)
+          ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', false, 'not_required', $12, $13, $14)
          RETURNING id, submitted_at`,
         [
           trimmedName,
@@ -144,6 +171,7 @@ export async function POST(request) {
           dob,
           gender,
           String(school).trim(),
+          resolvedAgeCategory,
           category,
           MARATHON_EVENT.slug,
           true,
@@ -156,12 +184,15 @@ export async function POST(request) {
       await client.query('COMMIT');
 
       const categoryInfo = getCategoryByCode(category);
+      const ageCategoryLabel = getAgeCategoryDisplayLabel(resolvedAgeCategory, gender);
 
       return NextResponse.json({
         success: true,
-        message: `Registration submitted for ${MARATHON_EVENT.title} (${categoryInfo?.label || category})!`,
+        message: `Registration submitted for ${MARATHON_EVENT.title} (${ageCategoryLabel} • ${categoryInfo?.label || category})!`,
         id: result.rows[0].id,
         submittedAt: result.rows[0].submitted_at,
+        ageCategory: resolvedAgeCategory,
+        ageCategoryLabel,
         categoryLabel: categoryInfo?.label || category,
         paymentRequired: false,
       });

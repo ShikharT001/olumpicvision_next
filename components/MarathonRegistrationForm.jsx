@@ -6,7 +6,11 @@ import {
   RACE_CATEGORIES,
   TSHIRT_SIZES,
   calculateAge,
+  getAgeCategoryByCode,
+  getAgeCategoryDisplayLabel,
+  getAvailableAgeCategories,
   getCategoryByCode,
+  isAllowedAgeCategoryForParticipant,
 } from '@/lib/marathon';
 
 const INITIAL_FORM = {
@@ -17,6 +21,7 @@ const INITIAL_FORM = {
   dob: '',
   gender: '',
   school: '',
+  ageCategory: '',
   category: '',
   tshirtSize: '',
   pledgeAccepted: true,
@@ -30,6 +35,7 @@ const INITIAL_ERRORS = {
   dob: '',
   gender: '',
   school: '',
+  ageCategory: '',
   category: '',
   document: '',
   pledgeAccepted: '',
@@ -74,6 +80,21 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
 
   const selectedCategory = getCategoryByCode(formData.category);
 
+  const participantAge = useMemo(
+    () => (formData.dob ? calculateAge(formData.dob) : null),
+    [formData.dob]
+  );
+
+  const eligibleAgeCategories = useMemo(
+    () => getAvailableAgeCategories({ dob: formData.dob, gender: formData.gender }),
+    [formData.dob, formData.gender]
+  );
+
+  const selectedAgeCategory = useMemo(
+    () => getAgeCategoryByCode(formData.ageCategory),
+    [formData.ageCategory]
+  );
+
   const uploadDoc = async (file, label) => {
     const fd = new FormData();
     fd.append('file', file);
@@ -93,6 +114,25 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
       setFormData((prev) => ({ ...prev, [name]: cleanValue }));
     } else if (type === 'checkbox') {
       setFormData((prev) => ({ ...prev, [name]: checked }));
+    } else if (name === 'dob' || name === 'gender') {
+      setFormData((prev) => {
+        const nextDob = name === 'dob' ? value : prev.dob;
+        const nextGender = name === 'gender' ? value : prev.gender;
+        const nextEligible = getAvailableAgeCategories({ dob: nextDob, gender: nextGender });
+        const nextAgeCategory =
+          nextEligible.length === 1
+            ? nextEligible[0].value
+            : nextEligible.some((cat) => cat.value === prev.ageCategory)
+              ? prev.ageCategory
+              : nextEligible[0]?.value || '';
+
+        return {
+          ...prev,
+          [name]: value,
+          ageCategory: nextAgeCategory,
+        };
+      });
+      setErrors((prev) => ({ ...prev, ageCategory: '' }));
     } else {
       setFormData((prev) => ({ ...prev, [name]: value }));
     }
@@ -161,6 +201,20 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
       valid = false;
     }
 
+    if (!formData.ageCategory) {
+      newErrors.ageCategory = 'Please enter your Date of Birth to select an eligible age category.';
+      valid = false;
+    } else if (
+      !isAllowedAgeCategoryForParticipant({
+        dob: formData.dob,
+        gender: formData.gender,
+        ageCategory: formData.ageCategory,
+      })
+    ) {
+      newErrors.ageCategory = 'Selected age category does not match your Date of Birth.';
+      valid = false;
+    }
+
     if (!formData.category) {
       newErrors.category = 'Please choose a marathon distance (3 KM – 8 KM).';
       valid = false;
@@ -221,6 +275,10 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
         phone: formData.phone,
         email: formData.email.trim().toLowerCase(),
         categoryLabel: responseData.categoryLabel || selectedCategory?.label || formData.category,
+        ageCategoryLabel:
+          responseData.ageCategoryLabel ||
+          getAgeCategoryDisplayLabel(formData.ageCategory, formData.gender) ||
+          formData.ageCategory,
         message: responseData.message,
       });
     } catch (error) {
@@ -274,6 +332,12 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
             <span className="text-muted small">Runner Name</span>
             <span className="fw-bold">{registrationReceipt.fullName}</span>
           </div>
+          {registrationReceipt.ageCategoryLabel && (
+            <div className="d-flex justify-content-between py-2 border-bottom">
+              <span className="text-muted small">Age Category</span>
+              <span className="fw-bold text-success">{registrationReceipt.ageCategoryLabel}</span>
+            </div>
+          )}
           <div className="d-flex justify-content-between py-2 border-bottom">
             <span className="text-muted small">Selected Track</span>
             <span className="fw-bold text-primary">{registrationReceipt.categoryLabel}</span>
@@ -437,7 +501,19 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
               onChange={handleInputChange}
               required
             />
-            {errors.dob && <div className="invalid-feedback">{errors.dob}</div>}
+            {errors.dob ? (
+              <div className="invalid-feedback">{errors.dob}</div>
+            ) : participantAge !== null ? (
+              <div
+                className={`form-text fw-semibold small ${
+                  participantAge >= 5 && participantAge <= 100 ? 'text-success' : 'text-danger'
+                }`}
+              >
+                {participantAge >= 5 && participantAge <= 100
+                  ? `Race-day age: ${participantAge} yrs`
+                  : `Age (${participantAge} yrs) must be 5–100 yrs`}
+              </div>
+            ) : null}
           </div>
 
           {/* Gender */}
@@ -480,21 +556,43 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
             </select>
           </div>
 
-          {/* School / College / Club / Locality */}
+          {/* Age Category (Auto-filtered by DOB & Gender) */}
           <div className="col-md-6">
             <label className="form-label fw-bold small text-uppercase text-secondary">
-              School / College / Club / Village *
+              Age Category *
             </label>
-            <input
-              type="text"
-              name="school"
-              className={`form-control ${errors.school ? 'is-invalid' : ''}`}
-              placeholder="Enter institution, club, or locality"
-              value={formData.school}
+            <select
+              name="ageCategory"
+              className={`form-select ${errors.ageCategory ? 'is-invalid' : ''}`}
+              value={formData.ageCategory}
               onChange={handleInputChange}
+              disabled={!formData.dob || eligibleAgeCategories.length === 0}
               required
-            />
-            {errors.school && <div className="invalid-feedback">{errors.school}</div>}
+            >
+              <option value="">
+                {!formData.dob
+                  ? '--- Enter Date of Birth first ---'
+                  : eligibleAgeCategories.length === 0
+                    ? '--- No eligible age category (5–100 yrs) ---'
+                    : '--- Select Eligible Age Category ---'}
+              </option>
+              {eligibleAgeCategories.map((ageCat) => (
+                <option key={ageCat.value} value={ageCat.value}>
+                  {ageCat.label}
+                </option>
+              ))}
+            </select>
+            {errors.ageCategory ? (
+              <div className="invalid-feedback">{errors.ageCategory}</div>
+            ) : selectedAgeCategory ? (
+              <div className="form-text text-success fw-semibold small">
+                {selectedAgeCategory.description}
+              </div>
+            ) : (
+              <div className="form-text text-muted small">
+                Auto-selected from DOB: U14 (5–13), U17 (14–16), U19 (17–18), Open (19–34), Veterans (35–49), Seniors (50+).
+              </div>
+            )}
           </div>
 
           {/* Marathon Distance */}
@@ -523,6 +621,23 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
                 {selectedCategory.description}
               </div>
             ) : null}
+          </div>
+
+          {/* School / College / Club / Locality */}
+          <div className="col-12">
+            <label className="form-label fw-bold small text-uppercase text-secondary">
+              School / College / Club / Village *
+            </label>
+            <input
+              type="text"
+              name="school"
+              className={`form-control ${errors.school ? 'is-invalid' : ''}`}
+              placeholder="Enter institution, club, or locality"
+              value={formData.school}
+              onChange={handleInputChange}
+              required
+            />
+            {errors.school && <div className="invalid-feedback">{errors.school}</div>}
           </div>
 
           {/* Identity Proof Upload */}
