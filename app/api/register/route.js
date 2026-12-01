@@ -1,0 +1,189 @@
+import { NextResponse } from 'next/server';
+import {
+  MARATHON_EVENT,
+  TSHIRT_SIZES,
+  getCategoryByCode,
+  getCategoryFeePaise,
+  isAllowedCategoryForParticipant,
+} from '@/lib/marathon';
+import { getDbClient } from '@/lib/postgres';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+
+export const runtime = 'nodejs';
+export const maxDuration = 15;
+
+export async function POST(request) {
+  const ip = getClientIp(request);
+  const { allowed, retryAfter } = checkRateLimit(ip, 'register', 8, 10 * 60_000);
+
+  if (!allowed) {
+    return NextResponse.json(
+      { error: `Too many registration attempts. Please wait ${retryAfter} seconds and try again.` },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(retryAfter) },
+      }
+    );
+  }
+
+  let client;
+
+  try {
+    const data = await request.json();
+    const {
+      fullName,
+      email,
+      phone,
+      emergencyContact,
+      dob,
+      gender,
+      school,
+      category,
+      tshirtSize,
+      documentUrl,
+      pledgeAccepted,
+    } = data;
+
+    if (!fullName || !email || !phone || !dob || !gender || !school || !category) {
+      return NextResponse.json({ error: 'Please fill in all required fields.' }, { status: 400 });
+    }
+
+    const trimmedName = String(fullName).trim();
+    if (trimmedName.length < 3) {
+      return NextResponse.json({ error: 'Full name must be at least 3 characters.' }, { status: 400 });
+    }
+
+    const cleanPhone = String(phone).replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      return NextResponse.json({ error: 'Please enter a valid 10-digit mobile number.' }, { status: 400 });
+    }
+
+    const cleanEmergency = emergencyContact ? String(emergencyContact).replace(/\D/g, '') : '';
+    if (cleanEmergency && !/^[6-9]\d{9}$/.test(cleanEmergency)) {
+      return NextResponse.json(
+        { error: 'Emergency contact must be a valid 10-digit mobile number.' },
+        { status: 400 }
+      );
+    }
+
+    const trimmedEmail = String(email).trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
+    }
+
+    const parsedDob = new Date(dob);
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+    if (Number.isNaN(parsedDob.getTime()) || parsedDob > today) {
+      return NextResponse.json({ error: 'Please enter a valid date of birth.' }, { status: 400 });
+    }
+
+    if (!isAllowedCategoryForParticipant({ dob, gender, category })) {
+      return NextResponse.json(
+        { error: 'Please select a valid race distance (3 KM, 4 KM, 5 KM, 6 KM, or 8 KM) and ensure age is at least 5 years.' },
+        { status: 400 }
+      );
+    }
+
+    if (tshirtSize && !TSHIRT_SIZES.includes(tshirtSize)) {
+      return NextResponse.json({ error: 'Invalid T-shirt size selected.' }, { status: 400 });
+    }
+
+    if (!documentUrl) {
+      return NextResponse.json(
+        { error: 'Identity document upload is required for registration.' },
+        { status: 400 }
+      );
+    }
+
+    if (pledgeAccepted !== true) {
+      return NextResponse.json(
+        { error: 'Please accept the marathon health & safety pledge to continue.' },
+        { status: 400 }
+      );
+    }
+
+    client = await getDbClient();
+
+    try {
+      await client.query('BEGIN');
+
+      // Duplicate check: same phone number cannot register twice for this marathon
+      const dupCheck = await client.query(
+        `SELECT id FROM registrations WHERE mobile_no = $1 AND event_slug = $2 LIMIT 1`,
+        [cleanPhone, MARATHON_EVENT.slug]
+      );
+
+      if (dupCheck.rowCount > 0) {
+        await client.query('ROLLBACK');
+        return NextResponse.json(
+          {
+            error:
+              'A registration with this mobile number already exists for Saphale Lions Hill Marathon 2026.',
+          },
+          { status: 409 }
+        );
+      }
+
+      const result = await client.query(
+        `INSERT INTO registrations
+          (
+            full_name, email, mobile_no, emergency_contact, date_of_birth, gender,
+            school_college_name, category_code, event_slug, pledge_accepted,
+            registration_status, payment_required, payment_status,
+            fee_amount_paise, document_url, tshirt_size
+          )
+         VALUES
+          ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', false, 'not_required', $11, $12, $13)
+         RETURNING id, submitted_at`,
+        [
+          trimmedName,
+          trimmedEmail,
+          cleanPhone,
+          cleanEmergency || null,
+          dob,
+          gender,
+          String(school).trim(),
+          category,
+          MARATHON_EVENT.slug,
+          true,
+          getCategoryFeePaise(category),
+          documentUrl,
+          tshirtSize || null,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      const categoryInfo = getCategoryByCode(category);
+
+      return NextResponse.json({
+        success: true,
+        message: `Registration submitted for ${MARATHON_EVENT.title} (${categoryInfo?.label || category})!`,
+        id: result.rows[0].id,
+        submittedAt: result.rows[0].submitted_at,
+        categoryLabel: categoryInfo?.label || category,
+        paymentRequired: false,
+      });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error('Marathon registration error:', error);
+
+    if (error.code === '23505') {
+      return NextResponse.json(
+        { error: 'A registration with this mobile number already exists.' },
+        { status: 409 }
+      );
+    }
+
+    return NextResponse.json(
+      { error: 'Failed to process registration. Please try again.' },
+      { status: 500 }
+    );
+  }
+}

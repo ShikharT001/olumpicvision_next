@@ -2,12 +2,16 @@
 import { useEffect, useState } from 'react';
 import SportsCoachingSection from '../components/SportsCoachingSection';
 import EventsAndHighlights from '@/components/EventSection';
+import RegistrationSection from '@/components/Registration';
 import AboutSection from '@/components/AboutSection';
 import ServicesAndAcademy from '@/components/ServicesAndAcademy';
 import ContactSection from '@/components/ContactSection';
+import AdModal from '@/components/AdModal';
+import { useMarathonModal } from '@/components/MarathonModalContext';
 
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { openRegistrationModal } = useMarathonModal();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -179,81 +183,122 @@ export default function Home() {
   }, []);
 
   return (
-    <div>
-      {/* Navbar */}
-      <nav className="navbar fixed-top">
-        <div className="container">
-          <a className="navbar-brand" href="#home">
-            <img src="/images/new logo.png" height="55" alt="Olympic Vision Sports and Event Management" />
-          </a>
-          <ul className="navbar-nav ms-auto p-0 d-none d-md-flex align-items-center">
-            <li className="nav-item"><a className="nav-link" href="#home">Home</a></li>
-            <li className="nav-item"><a className="nav-link" href="#about">About</a></li>
-            <li className="nav-item"><a className="nav-link" href="#events">Events</a></li>
-            <li className="nav-item"><a className="nav-link" href="#team">Team</a></li>
-            <li className="nav-item"><a className="nav-link" href="#coaching">Coaching</a></li>
-            <li className="nav-item"><a className="nav-link" href="#services">Services</a></li>
-            <li className="nav-item"><a className="nav-link" href="#contact">Contact</a></li>
-          </ul>
+    <>
+      <AdModal />
+      <div>
+        {/* Navbar */}
+        <nav className="navbar fixed-top">
+          <div className="container">
+            <a className="navbar-brand" href="#home">
+              <img src="/images/new logo.png" height="55" alt="Olympic Vision Sports and Event Management" />
+            </a>
+            <ul className="navbar-nav ms-auto p-0 d-none d-md-flex align-items-center">
+              <li className="nav-item"><a className="nav-link" href="#home">Home</a></li>
+              <li className="nav-item"><a className="nav-link" href="#about">About</a></li>
+              <li className="nav-item"><a className="nav-link" href="#events">Events</a></li>
+              <li className="nav-item">
+                <a
+                  className="nav-link fw-semibold"
+                  href="#register"
+                  style={{ color: 'var(--accent)' }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openRegistrationModal();
+                  }}
+                >
+                  Marathon 2026
+                </a>
+              </li>
+              <li className="nav-item"><a className="nav-link" href="#team">Team</a></li>
+              <li className="nav-item"><a className="nav-link" href="#coaching">Coaching</a></li>
+              <li className="nav-item"><a className="nav-link" href="#services">Services</a></li>
+              <li className="nav-item"><a className="nav-link" href="#contact">Contact</a></li>
+            </ul>
 
-          {/* Custom Mobile Toggler Button */}
-          <button
-            className={`mobile-nav-toggle d-lg-none ${menuOpen ? 'open' : ''}`}
-            type="button"
-            aria-expanded={menuOpen}
-            aria-label="Toggle navigation"
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <span></span>
-            <span></span>
-            <span></span>
-          </button>
+            {/* Custom Mobile Toggler Button */}
+            <button
+              className={`mobile-nav-toggle d-lg-none ${menuOpen ? 'open' : ''}`}
+              type="button"
+              aria-expanded={menuOpen}
+              aria-label="Toggle navigation"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <span></span>
+              <span></span>
+              <span></span>
+            </button>
 
-          {/* Custom Mobile Navigation Drawer */}
-          <div className={`mobile-nav-drawer d-lg-none ${menuOpen ? 'open' : ''}`}>
-            <div className="mobile-nav-drawer-header">
-              <a href="#home" onClick={() => setMenuOpen(false)}>
-                <img src="/images/new logo.png" height="50" alt="Olympic Vision Sports and Event Management" />
+            {/* Custom Mobile Navigation Drawer */}
+            <div className={`mobile-nav-drawer d-lg-none ${menuOpen ? 'open' : ''}`}>
+              <div className="mobile-nav-drawer-header">
+                <a href="#home" onClick={() => setMenuOpen(false)}>
+                  <img src="/images/new logo.png" height="50" alt="Olympic Vision Sports and Event Management" />
+                </a>
+              </div>
+              <ul className="mobile-nav-links">
+                <li><a href="#home" onClick={() => setMenuOpen(false)}>Home</a></li>
+                <li><a href="#about" onClick={() => setMenuOpen(false)}>About</a></li>
+                <li><a href="#events" onClick={() => setMenuOpen(false)}>Events</a></li>
+                <li>
+                  <a
+                    href="#register"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setMenuOpen(false);
+                      openRegistrationModal();
+                    }}
+                    style={{ color: '#f5a623', fontWeight: 700 }}
+                  >
+                    Marathon 2026
+                  </a>
+                </li>
+                <li><a href="#team" onClick={() => setMenuOpen(false)}>Team</a></li>
+                <li><a href="#coaching" onClick={() => setMenuOpen(false)}>Coaching</a></li>
+                <li><a href="#services" onClick={() => setMenuOpen(false)}>Services</a></li>
+                <li><a href="#contact" onClick={() => setMenuOpen(false)}>Contact</a></li>
+              </ul>
+            </div>
+
+            {/* Custom Mobile Overlay Background */}
+            {menuOpen && (
+              <div className="mobile-nav-overlay d-lg-none" onClick={() => setMenuOpen(false)} />
+            )}
+          </div>
+        </nav>
+
+        {/* Hero Section */}
+        <section id="home" className="hero">
+          <video className="hero-video" autoPlay muted loop playsInline>
+            <source src="./videos/video1.mp4" type="video/mp4" />
+          </video>
+          <div className="hero-overlay" />
+          <div className="hero-content container">
+            <h1>Olympic Vision Sports &amp; Event Management</h1>
+            <p>Empowering Athletes | Building Champions | Creating Excellence</p>
+            <div className="d-flex flex-wrap items-center justify-content-center gap-3 mt-3">
+              <button
+                type="button"
+                onClick={() => openRegistrationModal()}
+                className="btn btn-lg"
+                style={{ background: 'var(--accent)', color: 'var(--dark)', fontWeight: 700, borderRadius: 50, padding: '0.85rem 2.25rem' }}
+              >
+                Register: Saphale Marathon 2026
+              </button>
+              <a href="#contact" className="btn btn-lg btn-outline-light" style={{ fontWeight: 700, borderRadius: 50, padding: '0.85rem 2.25rem' }}>
+                Contact Us
               </a>
             </div>
-            <ul className="mobile-nav-links">
-              <li><a href="#home" onClick={() => setMenuOpen(false)}>Home</a></li>
-              <li><a href="#about" onClick={() => setMenuOpen(false)}>About</a></li>
-              <li><a href="#events" onClick={() => setMenuOpen(false)}>Events</a></li>
-              <li><a href="#team" onClick={() => setMenuOpen(false)}>Team</a></li>
-              <li><a href="#coaching" onClick={() => setMenuOpen(false)}>Coaching</a></li>
-              <li><a href="#services" onClick={() => setMenuOpen(false)}>Services</a></li>
-              <li><a href="#contact" onClick={() => setMenuOpen(false)}>Contact</a></li>
-            </ul>
           </div>
+        </section>
 
-          {/* Custom Mobile Overlay Background */}
-          {menuOpen && (
-            <div className="mobile-nav-overlay d-lg-none" onClick={() => setMenuOpen(false)} />
-          )}
-        </div>
-      </nav>
+        {/* About Section */}
+        <AboutSection />
 
-      {/* Hero Section */}
-      <section id="home" className="hero">
-        <video className="hero-video" autoPlay muted loop playsInline>
-          <source src="./videos/video1.mp4" type="video/mp4" />
-        </video>
-        <div className="hero-overlay" />
-        <div className="hero-content container">
-          <h1>Olympic Vision Sports &amp; Event Management</h1>
-          <p>Empowering Athletes | Building Champions | Creating Excellence</p>
-          <div className="d-flex flex-wrap items-center justify-content-center gap-3 mt-3">
-            <a href="#contact" className="btn btn-lg" style={{ background: 'var(--accent)', color: 'var(--dark)', fontWeight: 700, borderRadius: 50, padding: '0.85rem 2.5rem' }}>Contact Us</a>
-          </div>
-        </div>
-      </section>
+        {/* Events Section */}
+        <EventsAndHighlights />
 
-      {/* About Section */}
-      <AboutSection />
-
-      {/* Events Section */}
-      <EventsAndHighlights />
+        {/* Saphale Lions Hill Marathon 2026 Banner & Registration Section */}
+        <RegistrationSection />
 
       {/* Team Section */}
       <section id="team" className="py-5 bg-light">
@@ -407,6 +452,7 @@ export default function Home() {
           </div>
         </div>
       </footer>
-    </div>
+      </div>
+    </>
   );
 }

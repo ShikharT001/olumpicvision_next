@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import EventGallery from '@/components/EventGallery';
+import OpenRegistrationButton from '@/components/OpenRegistrationButton';
 
 // ─── Central event registry ───────────────────────────────────────────────────
 // Add / edit events here. Drop real image paths in when you have them.
@@ -17,6 +18,32 @@ const marathon2026Photo = (name) => `/images/marathon_2026/${name}`;
 const marathon2026Hero = marathon2026Photo('WhatsApp Image 2026-09-22 at 11.27.09 PM (11).jpeg');
 
 const eventsRegistry = {
+  'saphale-lions-hill-marathon-2026': {
+    title: 'Saphale Lions Hill Marathon 2026',
+    tag: 'Marathon',
+    location: 'Rajguru H. M. Pandit Vidyalaya, Saphale (Ghat), Palghar',
+    theme: 'Addiction-Free Youth – Water-Rich Village – Organ Donation Awareness',
+    heroImage: '/images/Marathon/Banner.jpeg',
+    registerHref: '/#register',
+    overview: {
+      heading: 'First Hill Marathon in Palghar District — 27 December 2026.',
+      body: `Organized by Lions Club of Saphale (Lions International District 3231-A3, Region 6, Zone 11) and supported by Olympic Vision Sports & Event Management, the Saphale Lions Hill Marathon 2026 takes place on Sunday, 27 December 2026 at 6:30 AM from Rajguru H. M. Pandit Vidyalaya, Saphale (Ghat) to Tandulwadi Ghat and back across 3 KM, 4 KM, 5 KM, 6 KM, and 8 KM distances.`,
+    },
+    highlights: [
+      'Date & Time: Sunday, 27 December 2026 at 6:30 AM.',
+      'Venue: Rajguru H. M. Pandit Vidyalaya, Saphale (Ghat).',
+      'Route: Rajguru Vidyalaya → Tandulwadi Ghat → Rajguru Vidyalaya.',
+      'Distances: 3 KM, 4 KM, 5 KM, 6 KM, and 8 KM Hill Marathon tracks.',
+      'Cause: Addiction-Free Youth, Water-Rich Village & Organ Donation Awareness.',
+    ],
+    gallery: [
+      { src: '/images/Marathon/Banner.jpeg', alt: 'Saphale Lions Hill Marathon 2026 Official Banner' },
+      { src: '/images/Marathon/lions_club.jpeg', alt: 'Lions Club of Saphale' },
+      { src: '/images/Marathon/lion_international.jpeg', alt: 'Lions International Emblem' },
+      { src: '/images/Marathon/collab.jpeg', alt: 'Connect Collaborate Celebrate 2026-2027' },
+    ],
+  },
+
   'boisar-varsha-marathon-2026': {
     title: 'Boisar Varsha Marathon 2026',
     tag: 'Marathon',
@@ -412,7 +439,12 @@ export default async function EventDetailPage({ params }) {
                 <h1>{event.title}</h1>
                 <p>{event.overview.body}</p>
                 <div className="event-hero-actions">
-                    <a href="#gallery" className="event-primary-action">
+                    {event.registerHref && (
+                      <OpenRegistrationButton className="event-primary-action">
+                        Register Now
+                      </OpenRegistrationButton>
+                    )}
+                    <a href="#gallery" className={event.registerHref ? 'event-secondary-action' : 'event-primary-action'}>
                     View Gallery
                     </a>
                     <Link href="/#contact" className="event-secondary-action">

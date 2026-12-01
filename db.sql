@@ -1,6 +1,7 @@
 -- ================================================================
--- BOISAR VARSHA MARATHON 2026 - Supabase PostgreSQL Schema
--- Organizer: Aadhar Pratishthan | Palghar District
+-- SAPHALE LIONS HILL MARATHON 2026 - Supabase PostgreSQL Schema
+-- Organizer: Lions Club of Saphale (District 3231-A3 | Region 6 | Zone 11)
+-- Date: Sunday, 27 December 2026 | Venue: Rajguru H. M. Pandit Vidyalaya, Saphale (Ghat)
 -- ================================================================
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -25,13 +26,11 @@ ALTER TABLE race_categories
 INSERT INTO race_categories
   (code, label, distance_km, gender_allowed, description, payment_required, fee_amount_paise)
 VALUES
-  ('u14', 'U14 (Boys & Girls)', 3.0, 'Both', 'Under 14 years only', false, 0),
-  ('u17', 'U17 (Boys & Girls)', 5.0, 'Both', 'Under 17 years only', false, 0),
-  ('u19', 'U19 (Boys & Girls)', 6.0, 'Both', 'Under 19 years only', false, 0),
-  ('open_men', 'Open - Men', 11.0, 'male', 'Maharashtra State Only - Rs. 800 PhonePe fee', true, 80000),
-  ('open_women', 'Open - Women', 8.0, 'female', 'Maharashtra State Only - Rs. 800 PhonePe fee', true, 80000),
-  ('senior', 'Senior Citizens Fun Run', 1.0, 'Both', '55+ Years Old', false, 0),
-  ('couple', 'Married Couple Fun Run', 1.0, 'Mixed', 'Couples Race', false, 0)
+  ('3km', '3 KM Hill Run', 3.0, 'Both', 'Saphale Lions Hill Marathon 2026 — 3 KM Track (Rajguru Vidyalaya -> Tandulwadi Ghat -> Rajguru Vidyalaya)', false, 0),
+  ('4km', '4 KM Hill Run', 4.0, 'Both', 'Saphale Lions Hill Marathon 2026 — 4 KM Track (Rajguru Vidyalaya -> Tandulwadi Ghat -> Rajguru Vidyalaya)', false, 0),
+  ('5km', '5 KM Hill Run', 5.0, 'Both', 'Saphale Lions Hill Marathon 2026 — 5 KM Track (Rajguru Vidyalaya -> Tandulwadi Ghat -> Rajguru Vidyalaya)', false, 0),
+  ('6km', '6 KM Hill Run', 6.0, 'Both', 'Saphale Lions Hill Marathon 2026 — 6 KM Track (Rajguru Vidyalaya -> Tandulwadi Ghat -> Rajguru Vidyalaya)', false, 0),
+  ('8km', '8 KM Hill Run', 8.0, 'Both', 'Saphale Lions Hill Marathon 2026 — 8 KM Track (Rajguru Vidyalaya -> Tandulwadi Ghat -> Rajguru Vidyalaya)', false, 0)
 ON CONFLICT (code) DO UPDATE SET
   label = EXCLUDED.label,
   distance_km = EXCLUDED.distance_km,
