@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AGE_CATEGORIES,
   MARATHON_EVENT,
   RACE_CATEGORIES,
   TSHIRT_SIZES,
@@ -42,9 +43,11 @@ const INITIAL_ERRORS = {
 };
 
 export default function MarathonRegistrationForm({ initialCategory = '', onClose }) {
+  const isInitialAgeCat = Boolean(getAgeCategoryByCode(initialCategory));
   const [formData, setFormData] = useState({
     ...INITIAL_FORM,
-    category: initialCategory || '',
+    ageCategory: isInitialAgeCat ? initialCategory : '',
+    category: !isInitialAgeCat && initialCategory ? initialCategory : '',
   });
   const [errors, setErrors] = useState(INITIAL_ERRORS);
   const [submitError, setSubmitError] = useState('');
@@ -63,8 +66,13 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
   useEffect(() => {
     if (initialCategory) {
       const timer = setTimeout(() => {
-        setFormData((prev) => ({ ...prev, category: initialCategory }));
-        setErrors((prev) => ({ ...prev, category: '' }));
+        if (getAgeCategoryByCode(initialCategory)) {
+          setFormData((prev) => ({ ...prev, ageCategory: initialCategory }));
+          setErrors((prev) => ({ ...prev, ageCategory: '' }));
+        } else {
+          setFormData((prev) => ({ ...prev, category: initialCategory }));
+          setErrors((prev) => ({ ...prev, category: '' }));
+        }
       }, 0);
       return () => clearTimeout(timer);
     }
@@ -141,9 +149,9 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
     if (submitError) setSubmitError('');
   };
 
-  const handleSelectDistance = (code) => {
-    setFormData((prev) => ({ ...prev, category: code }));
-    setErrors((prev) => ({ ...prev, category: '' }));
+  const handleSelectAgeCategory = (code) => {
+    setFormData((prev) => ({ ...prev, ageCategory: code }));
+    setErrors((prev) => ({ ...prev, ageCategory: '' }));
     if (submitError) setSubmitError('');
   };
 
@@ -379,29 +387,43 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
 
   return (
     <form id="marathon-modal-form" onSubmit={handleFormSubmit} noValidate>
-      {/* Quick Distance Selector Pills */}
+      {/* Age Category Selector Pills */}
       <div className="mb-4 p-3 rounded-4 border bg-light">
         <p className="small fw-bold text-uppercase text-secondary mb-2">
-          Select Marathon Distance (Free Entry):
+          Age Categories (Free Entry):
         </p>
         <div className="d-flex flex-wrap gap-2">
-          {RACE_CATEGORIES.map((cat) => {
-            const isSelected = formData.category === cat.value;
+          {AGE_CATEGORIES.map((ageCat) => {
+            const isSelected = formData.ageCategory === ageCat.value;
+            const hasDob = Boolean(formData.dob);
+            const isEligible =
+              !hasDob || eligibleAgeCategories.some((cat) => cat.value === ageCat.value);
+
             return (
               <button
-                key={cat.value}
+                key={ageCat.value}
                 type="button"
-                onClick={() => handleSelectDistance(cat.value)}
+                disabled={!isEligible}
+                title={
+                  isEligible
+                    ? ageCat.description
+                    : `Requires race-day age ${ageCat.ageRangeLabel}`
+                }
+                onClick={() => handleSelectAgeCategory(ageCat.value)}
                 className="btn btn-sm fw-bold px-3 py-2 rounded-pill d-inline-flex align-items-center gap-2"
                 style={{
-                  backgroundColor: isSelected ? cat.badgeColor : '#ffffff',
-                  color: isSelected ? '#ffffff' : cat.badgeColor,
-                  border: `2px solid ${cat.badgeColor}`,
-                  boxShadow: isSelected ? `0 4px 12px ${cat.badgeColor}40` : 'none',
+                  backgroundColor: isSelected ? ageCat.badgeColor : '#ffffff',
+                  color: isSelected ? '#ffffff' : ageCat.badgeColor,
+                  border: `2px solid ${ageCat.badgeColor}`,
+                  boxShadow: isSelected ? `0 4px 12px ${ageCat.badgeColor}40` : 'none',
+                  opacity: isEligible ? 1 : 0.42,
+                  cursor: isEligible ? 'pointer' : 'not-allowed',
                 }}
               >
                 <i className="fa-solid fa-trophy" aria-hidden="true"></i>
-                <span>{cat.distanceKm} KM</span>
+                <span>
+                  {ageCat.shortLabel} ({ageCat.ageRangeLabel})
+                </span>
               </button>
             );
           })}
