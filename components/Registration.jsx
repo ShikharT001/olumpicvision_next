@@ -3,39 +3,7 @@
 import { useState } from 'react';
 import { AGE_CATEGORIES, MARATHON_EVENT, RACE_DISTANCE_RULES } from '@/lib/marathon';
 import { useMarathonModal } from '@/components/MarathonModalContext';
-
-const PARTNER_LOGOS = [
-  {
-    src: MARATHON_EVENT.logos.lionsInternational,
-    alt: 'Lions International Emblem',
-    role: 'Supported By',
-    name: 'Lions International',
-  },
-  {
-    src: MARATHON_EVENT.logos.lionsClubSaphale,
-    alt: 'Lions Club of Saphale Logo',
-    role: 'Organized By',
-    name: 'Lions Club of Saphale',
-  },
-  {
-    src: MARATHON_EVENT.logos.collab,
-    alt: 'Connect Collaborate Celebrate 2026-2027',
-    role: 'Supported By',
-    name: 'Connect • Collaborate • Celebrate',
-  },
-  {
-    src: MARATHON_EVENT.logos.olympicVision,
-    alt: 'Olympic Vision Sports & Event Management',
-    role: 'Managed By',
-    name: 'Olympic Vision India',
-  },
-  {
-    src: MARATHON_EVENT.logos.pdaa,
-    alt: 'Palghar District Athletics Association Logo',
-    role: 'Supported By',
-    name: 'Palghar District Athletics Association',
-  },
-];
+import MarathonPartnersStrip from '@/components/MarathonPartnersStrip';
 
 export default function RegistrationSection() {
   const { openRegistrationModal } = useMarathonModal();
@@ -260,32 +228,7 @@ export default function RegistrationSection() {
                 </div>
 
                 {/* Partners Strip */}
-                <div className="mt-4 pt-4 border-top">
-                  <p
-                    className="text-center text-uppercase fw-bold small text-secondary mb-4"
-                    style={{ letterSpacing: '1px' }}
-                  >
-                    Organized &amp; Supported By
-                  </p>
-                  <div className="row g-3 row-cols-2 row-cols-md-3 row-cols-lg-5 justify-content-center">
-                    {PARTNER_LOGOS.map((partner) => (
-                      <div key={partner.name} className="col">
-                        <div className="border rounded-4 p-3 text-center h-100 bg-light d-flex flex-column align-items-center justify-content-between">
-                          <span className="text-uppercase fw-bold text-primary" style={{ fontSize: '0.68rem' }}>
-                            {partner.role}
-                          </span>
-                          <img
-                            src={partner.src}
-                            alt={partner.alt}
-                            className="my-2"
-                            style={{ height: '76px', width: '100%', objectFit: 'contain' }}
-                          />
-                          <span className="fw-bold small text-dark">{partner.name}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <MarathonPartnersStrip />
               </div>
             </div>
           </div>

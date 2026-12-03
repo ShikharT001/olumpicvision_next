@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import MarathonRegistrationForm from '@/components/MarathonRegistrationForm';
+import MarathonPartnersStrip from '@/components/MarathonPartnersStrip';
 import { MARATHON_EVENT } from '@/lib/marathon';
 
 const MarathonModalContext = createContext({
@@ -170,6 +171,7 @@ export function MarathonModalProvider({ children }) {
                   initialCategory={initialCategory}
                   onClose={closeRegistrationModal}
                 />
+                <MarathonPartnersStrip compact />
               </div>
             </div>
           </div>
