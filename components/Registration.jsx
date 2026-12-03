@@ -29,6 +29,12 @@ const PARTNER_LOGOS = [
     role: 'Managed By',
     name: 'Olympic Vision India',
   },
+  {
+    src: MARATHON_EVENT.logos.pdaa,
+    alt: 'Palghar District Athletics Association Logo',
+    role: 'Supported By',
+    name: 'Palghar District Athletics Association',
+  },
 ];
 
 export default function RegistrationSection() {
@@ -261,9 +267,9 @@ export default function RegistrationSection() {
                   >
                     Organized &amp; Supported By
                   </p>
-                  <div className="row g-3 justify-content-center">
+                  <div className="row g-3 row-cols-2 row-cols-md-3 row-cols-lg-5 justify-content-center">
                     {PARTNER_LOGOS.map((partner) => (
-                      <div key={partner.name} className="col-6 col-md-3">
+                      <div key={partner.name} className="col">
                         <div className="border rounded-4 p-3 text-center h-100 bg-light d-flex flex-column align-items-center justify-content-between">
                           <span className="text-uppercase fw-bold text-primary" style={{ fontSize: '0.68rem' }}>
                             {partner.role}

@@ -41,6 +41,7 @@ const eventsRegistry = {
       { src: '/images/Marathon/lions_club.jpeg', alt: 'Lions Club of Saphale' },
       { src: '/images/Marathon/lion_international.jpeg', alt: 'Lions International Emblem' },
       { src: '/images/Marathon/collab.jpeg', alt: 'Connect Collaborate Celebrate 2026-2027' },
+      { src: '/images/Marathon/pdaa_logo.webp', alt: 'Palghar District Athletics Association' },
     ],
   },
 
