@@ -172,6 +172,18 @@ export function MarathonModalProvider({ children }) {
                   onClose={closeRegistrationModal}
                 />
                 <MarathonPartnersStrip compact />
+                <div className="mt-4 pt-3 border-top text-center small text-muted">
+                  <span>Designed &amp; Developed by </span>
+                  <a
+                    href="https://thetechnocyte.com/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="fw-bold text-decoration-none"
+                    style={{ color: '#0b2d6b' }}
+                  >
+                    Technocyte
+                  </a>
+                </div>
               </div>
             </div>
           </div>

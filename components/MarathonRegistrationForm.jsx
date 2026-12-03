@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   MARATHON_EVENT,
-  RACE_DISTANCE_RULES,
   TSHIRT_SIZES,
   calculateAge,
   getAgeCategoryDisplayLabel,
@@ -264,10 +263,6 @@ export default function MarathonRegistrationForm({ onClose }) {
         <p className="text-secondary mb-4">{registrationReceipt.message}</p>
 
         <div className="bg-white rounded-4 p-3 p-sm-4 border mx-auto text-start mb-4" style={{ maxWidth: 520 }}>
-          <div className="d-flex justify-content-between py-2 border-bottom gap-2">
-            <span className="text-muted small">Registration ID</span>
-            <span className="fw-bold font-monospace small text-break text-end">{registrationReceipt.id}</span>
-          </div>
           <div className="d-flex justify-content-between py-2 border-bottom">
             <span className="text-muted small">Runner Name</span>
             <span className="fw-bold">{registrationReceipt.fullName}</span>
@@ -295,6 +290,28 @@ export default function MarathonRegistrationForm({ onClose }) {
           </div>
         </div>
 
+        <div
+          className="rounded-4 p-3 mb-4 mx-auto border"
+          style={{
+            maxWidth: 520,
+            backgroundColor: '#f0fdf4',
+            borderColor: '#86efac',
+          }}
+        >
+          <p className="fw-bold text-dark mb-2 small">
+            Join this community for updates
+          </p>
+          <a
+            href="https://chat.whatsapp.com/Kc2CdJqhnC5DnyHUTOZRkg"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-success rounded-pill px-4 py-2 fw-bold d-inline-flex align-items-center gap-2 shadow-sm"
+          >
+            <i className="fa-brands fa-whatsapp fs-5" aria-hidden="true"></i>
+            <span>Join WhatsApp Community</span>
+          </a>
+        </div>
+
         <div className="d-flex flex-wrap justify-content-center gap-2">
           <button
             type="button"
@@ -317,36 +334,146 @@ export default function MarathonRegistrationForm({ onClose }) {
     );
   }
 
+  const isRowHighlighted = (ruleKey) => {
+    if (!autoAgeCategory) return false;
+    if (autoAgeCategory.value !== 'open') {
+      return autoAgeCategory.value === ruleKey;
+    }
+    if (formData.gender === 'male') return ruleKey === 'open-men';
+    if (formData.gender === 'female' || formData.gender === 'other') return ruleKey === 'open-women';
+    return ruleKey === 'open-women' || ruleKey === 'open-men';
+  };
+
   return (
     <form id="marathon-modal-form" onSubmit={handleFormSubmit} noValidate>
-      {/* Auto-Assigned Race Distance Rules Strip */}
-      <div className="mb-4 p-3 rounded-4 border bg-light">
-        <p className="small fw-bold text-uppercase text-secondary mb-2">
-          Race Distance Tracks (Auto-assigned by Age &amp; Gender):
-        </p>
-        <div className="d-flex flex-wrap gap-2">
-          {RACE_DISTANCE_RULES.map((rule) => {
-            const isMatched = autoRaceCategory?.value === rule.distanceCode;
-            const hasAssigned = Boolean(autoRaceCategory);
-            return (
-              <span
-                key={rule.key}
-                className="badge rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2"
-                style={{
-                  backgroundColor: isMatched ? rule.badgeColor : '#ffffff',
-                  color: isMatched ? '#ffffff' : rule.badgeColor,
-                  border: `1.5px solid ${rule.badgeColor}`,
-                  boxShadow: isMatched ? `0 4px 12px ${rule.badgeColor}40` : 'none',
-                  opacity: !hasAssigned || isMatched ? 1 : 0.42,
-                  fontSize: '0.78rem',
-                }}
-              >
-                <i className="fa-solid fa-trophy" aria-hidden="true"></i>
-                <span>{rule.label}</span>
+      {/* 3-Box Event Categories, Awards & Eligibility Summary Above Form Inputs */}
+      <div className="row g-3 mb-4">
+        {/* Box 1 – Race Categories */}
+        <div className="col-12 col-md-4">
+          <div
+            className="h-100 p-3 rounded-4 border shadow-sm d-flex flex-column"
+            style={{
+              background: '#ffffff',
+              borderColor: '#cbd5e1',
+              borderTop: '4px solid #0b2d6b',
+            }}
+          >
+            <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
+              <span className="fw-bold small text-uppercase" style={{ color: '#0b2d6b', letterSpacing: '0.4px' }}>
+                🏃 Race Categories
               </span>
-            );
-          })}
+            </div>
+            <div className="mb-2">
+              <span
+                className="badge rounded-pill fw-bold"
+                style={{ backgroundColor: '#eff6ff', color: '#1d4ed8', fontSize: '0.7rem' }}
+              >
+                Palghar District (FREE)
+              </span>
+            </div>
+            <ul className="list-unstyled mb-0 small d-flex flex-column gap-1">
+              {[
+                { key: 'u14', text: 'U14 Boys/Girls – 3 KM' },
+                { key: 'u17', text: 'U17 Boys/Girls – 4 KM' },
+                { key: 'u19', text: 'U19 Boys/Girls – 5 KM' },
+                { key: 'open-women', text: 'Open Womens – 6 KM' },
+                { key: 'open-men', text: 'Open Mens – 8 KM' },
+              ].map((item) => {
+                const active = isRowHighlighted(item.key);
+                return (
+                  <li
+                    key={item.key}
+                    className={`px-2 py-1 rounded-2 d-flex align-items-center justify-content-between ${active ? 'fw-bold text-white shadow-sm' : 'text-dark bg-light'
+                      }`}
+                    style={{
+                      fontSize: '0.8rem',
+                      backgroundColor: active ? '#0b2d6b' : undefined,
+                      transition: 'all 0.2s ease',
+                    }}
+                  >
+                    <span>{item.text}</span>
+                    {active && <span style={{ fontSize: '0.68rem' }}>Selected</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </div>
+
+        {/* Box 2 – Awards & Benefits */}
+        <div className="col-12 col-md-4">
+          <div
+            className="h-100 p-3 rounded-4 border shadow-sm d-flex flex-column"
+            style={{
+              background: '#ffffff',
+              borderColor: '#cbd5e1',
+              borderTop: '4px solid #f59e0b',
+            }}
+          >
+            <div className="fw-bold small text-uppercase mb-1" style={{ color: '#b45309', letterSpacing: '0.4px' }}>
+              🏆 Awards
+            </div>
+            <div className="mb-2">
+              <span
+                className="badge rounded-pill fw-bold"
+                style={{ backgroundColor: '#fef3c7', color: '#92400e', fontSize: '0.7rem' }}
+              >
+                U14 • U17 • U19 • Open
+              </span>
+            </div>
+            <div
+              className="small text-dark d-flex flex-column gap-2 flex-grow-1 justify-content-center"
+              style={{ fontSize: '0.81rem', lineHeight: 1.5 }}
+            >
+              <div className="p-2 rounded-3" style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a' }}>
+                🥇 <strong>Top 10:</strong> Cash Prize + Trophy + Medal
+              </div>
+              <div className="p-2 rounded-3" style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a' }}>
+                🎖️ <strong>All:</strong> Participation Finishing Medal &amp; E-Certificate
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Box 3 – Eligibility & Rules */}
+        <div className="col-12 col-md-4">
+          <div
+            className="h-100 p-3 rounded-4 border shadow-sm d-flex flex-column"
+            style={{
+              background: '#ffffff',
+              borderColor: '#cbd5e1',
+              borderTop: '4px solid #15803d',
+            }}
+          >
+            <div className="fw-bold text-success small text-uppercase mb-2" style={{ letterSpacing: '0.4px' }}>
+              📋 Eligibility
+            </div>
+            <div className="small text-dark d-flex flex-column gap-2" style={{ fontSize: '0.8rem', lineHeight: 1.45 }}>
+              <div className="py-1 px-2 rounded-2 bg-light">
+                ✅ U14, U17, U19 &amp; Open Palghar District Only
+              </div>
+              <div className="py-1 px-2 rounded-2 bg-light">
+                ❌ Ineligible participants will be disqualified.
+              </div>
+              <div className="py-1 px-2 rounded-2 bg-light">
+                🚫 Entry fee is not there
+              </div>
+              <div className="py-1 px-2 rounded-2 bg-light">
+                🥤 Refreshments for all participants.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Section Header before Form Inputs */}
+      <div className="d-flex align-items-center justify-content-between border-bottom pb-2 mb-3">
+        <h6 className="fw-bold text-uppercase mb-0" style={{ color: '#0b2d6b', letterSpacing: '0.6px', fontSize: '0.82rem' }}>
+          Participant Registration Details
+        </h6>
+        <span className="text-muted small" style={{ fontSize: '0.75rem' }}>
+          * Required fields
+        </span>
       </div>
 
       {submitError && (
@@ -446,9 +573,8 @@ export default function MarathonRegistrationForm({ onClose }) {
               <div className="invalid-feedback">{errors.dob}</div>
             ) : participantAge !== null ? (
               <div
-                className={`form-text fw-semibold small ${
-                  participantAge >= 5 && participantAge <= 100 ? 'text-success' : 'text-danger'
-                }`}
+                className={`form-text fw-semibold small ${participantAge >= 5 && participantAge <= 100 ? 'text-success' : 'text-danger'
+                  }`}
               >
                 {participantAge >= 5 && participantAge <= 100
                   ? `Race-day age: ${participantAge} yrs`
@@ -477,7 +603,7 @@ export default function MarathonRegistrationForm({ onClose }) {
             {errors.gender && <div className="invalid-feedback">{errors.gender}</div>}
           </div>
 
-          {/* T-Shirt Size */}
+          {/* T-Shirt Size
           <div className="col-md-4">
             <label className="form-label fw-bold small text-uppercase text-secondary">
               T-Shirt Size (Optional)
@@ -495,7 +621,7 @@ export default function MarathonRegistrationForm({ onClose }) {
                 </option>
               ))}
             </select>
-          </div>
+          </div> */}
 
           {/* Age Category (Auto-assigned from DOB & Gender) */}
           <div className="col-md-6">
@@ -544,7 +670,7 @@ export default function MarathonRegistrationForm({ onClose }) {
               </div>
             ) : (
               <div className="form-text text-muted small">
-                Automatically assigned from DOB: U14 (5–13), U17 (14–16), U19 (17–18), Open (19–34), Veterans (35–49), Seniors (50+).
+                Auto-selected from DOB: U14 (01/01/2013+), U17 (01/01/2010+), U19 (01/01/2008+), Open (Before 01/01/2008).
               </div>
             )}
           </div>
@@ -600,7 +726,7 @@ export default function MarathonRegistrationForm({ onClose }) {
               </div>
             ) : (
               <div className="form-text text-muted small">
-                U14: 3 KM • U17: 4 KM • U19: 5 KM • Open Women: 6 KM • Open Men: 8 KM
+                U14: 3 KM • U17: 4 KM • U19: 5 KM • Open Womens: 6 KM • Open Mens: 8 KM
               </div>
             )}
           </div>
@@ -705,8 +831,8 @@ export default function MarathonRegistrationForm({ onClose }) {
               {docState.uploaded && docState.url && (
                 <div className="mt-2">
                   {docState.file?.type?.startsWith('image/') ||
-                  docState.url.startsWith('data:image/') ||
-                  docState.url.match(/\.(jpg|jpeg|png|webp|gif)/i) ? (
+                    docState.url.startsWith('data:image/') ||
+                    docState.url.match(/\.(jpg|jpeg|png|webp|gif)/i) ? (
                     <div className="bg-light p-2 rounded-3 border text-center">
                       <img
                         src={docState.url}

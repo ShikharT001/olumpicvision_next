@@ -12,7 +12,9 @@ export default function MarathonPartnersStrip({ compact = false, className = 'mt
       >
         Organized &amp; Supported By
       </p>
-      <div className={`row ${compact ? 'g-2' : 'g-3'} row-cols-2 row-cols-md-3 row-cols-lg-5 justify-content-center`}>
+      <div
+        className={`row ${compact ? 'g-2 row-cols-2 row-cols-sm-3' : 'g-3 row-cols-2 row-cols-md-3 row-cols-lg-6'} justify-content-center`}
+      >
         {MARATHON_PARTNERS.map((partner) => (
           <div key={partner.name} className="col">
             <div
