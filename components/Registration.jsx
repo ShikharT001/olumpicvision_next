@@ -1,14 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { AGE_CATEGORIES, MARATHON_EVENT, RACE_CATEGORIES } from '@/lib/marathon';
+import { AGE_CATEGORIES, MARATHON_EVENT, RACE_DISTANCE_RULES } from '@/lib/marathon';
 import { useMarathonModal } from '@/components/MarathonModalContext';
 
 const PARTNER_LOGOS = [
   {
     src: MARATHON_EVENT.logos.lionsInternational,
     alt: 'Lions International Emblem',
-    role: 'District 3231-A3 | Region 6 | Zone 11',
+    role: 'Supported By',
     name: 'Lions International',
   },
   {
@@ -20,13 +20,13 @@ const PARTNER_LOGOS = [
   {
     src: MARATHON_EVENT.logos.collab,
     alt: 'Connect Collaborate Celebrate 2026-2027',
-    role: '2026–2027 Theme',
+    role: 'Supported By',
     name: 'Connect • Collaborate • Celebrate',
   },
   {
     src: MARATHON_EVENT.logos.olympicVision,
     alt: 'Olympic Vision Sports & Event Management',
-    role: 'Managed & Supported By',
+    role: 'Managed By',
     name: 'Olympic Vision India',
   },
 ];
@@ -184,27 +184,26 @@ export default function RegistrationSection() {
                       </div>
                     </div>
 
-                    {/* Interactive Distance Pills opening Registration Modal with selected distance */}
+                    {/* Race Distance Tracks Overview */}
                     <div className="mb-4">
                       <p className="small fw-bold text-uppercase text-secondary mb-2">
-                        Choose a Distance to Register:
+                        Race Distance Tracks (Auto-assigned by Age &amp; Gender):
                       </p>
                       <div className="d-flex flex-wrap gap-2">
-                        {RACE_CATEGORIES.map((cat) => (
-                          <button
-                            key={cat.value}
-                            type="button"
-                            onClick={() => openRegistrationModal(cat.value)}
-                            className="btn fw-bold px-3 py-2 rounded-pill d-inline-flex align-items-center gap-2"
+                        {RACE_DISTANCE_RULES.map((rule) => (
+                          <span
+                            key={rule.key}
+                            className="badge rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2"
                             style={{
                               backgroundColor: '#ffffff',
-                              color: cat.badgeColor,
-                              border: `2px solid ${cat.badgeColor}`,
+                              color: rule.badgeColor,
+                              border: `1.5px solid ${rule.badgeColor}`,
+                              fontSize: '0.8rem',
                             }}
                           >
                             <i className="fa-solid fa-trophy" aria-hidden="true"></i>
-                            <span>{cat.distanceKm} KM</span>
-                          </button>
+                            <span>{rule.label}</span>
+                          </span>
                         ))}
                       </div>
                     </div>

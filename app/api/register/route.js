@@ -4,6 +4,7 @@ import {
   TSHIRT_SIZES,
   getAgeCategoryDisplayLabel,
   getAutoAssignedAgeCategory,
+  getAutoAssignedRaceCategory,
   getCategoryByCode,
   getCategoryFeePaise,
   isAllowedAgeCategoryForParticipant,
@@ -53,13 +54,12 @@ export async function POST(request) {
       dob,
       gender,
       school,
-      category,
       tshirtSize,
       documentUrl,
       pledgeAccepted,
     } = data;
 
-    if (!fullName || !email || !phone || !dob || !gender || !school || !category) {
+    if (!fullName || !email || !phone || !dob || !gender || !school) {
       return NextResponse.json({ error: 'Please fill in all required fields.' }, { status: 400 });
     }
 
@@ -103,9 +103,12 @@ export async function POST(request) {
       );
     }
 
-    if (!isAllowedCategoryForParticipant({ dob, gender, category, ageCategory: resolvedAgeCategory })) {
+    const resolvedCategory =
+      getAutoAssignedRaceCategory({ dob, gender })?.value || '';
+
+    if (!resolvedCategory || !isAllowedCategoryForParticipant({ dob, gender, category: resolvedCategory, ageCategory: resolvedAgeCategory })) {
       return NextResponse.json(
-        { error: 'Please select a valid race distance (3 KM, 4 KM, 5 KM, 6 KM, or 8 KM) and ensure age is at least 5 years.' },
+        { error: 'Unable to determine a valid race distance for your Date of Birth and Gender.' },
         { status: 400 }
       );
     }
@@ -171,10 +174,10 @@ export async function POST(request) {
           gender,
           String(school).trim(),
           resolvedAgeCategory,
-          category,
+          resolvedCategory,
           MARATHON_EVENT.slug,
           true,
-          getCategoryFeePaise(category),
+          getCategoryFeePaise(resolvedCategory),
           documentUrl,
           tshirtSize || null,
         ]
@@ -182,17 +185,17 @@ export async function POST(request) {
 
       await client.query('COMMIT');
 
-      const categoryInfo = getCategoryByCode(category);
+      const categoryInfo = getCategoryByCode(resolvedCategory);
       const ageCategoryLabel = getAgeCategoryDisplayLabel(resolvedAgeCategory, gender);
 
       return NextResponse.json({
         success: true,
-        message: `Registration submitted for ${MARATHON_EVENT.title} (${ageCategoryLabel} • ${categoryInfo?.label || category})!`,
+        message: `Registration submitted for ${MARATHON_EVENT.title} (${ageCategoryLabel} • ${categoryInfo?.label || resolvedCategory})!`,
         id: result.rows[0].id,
         submittedAt: result.rows[0].submitted_at,
         ageCategory: resolvedAgeCategory,
         ageCategoryLabel,
-        categoryLabel: categoryInfo?.label || category,
+        categoryLabel: categoryInfo?.label || resolvedCategory,
         paymentRequired: false,
       });
     } catch (error) {

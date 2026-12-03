@@ -1,14 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   MARATHON_EVENT,
-  RACE_CATEGORIES,
+  RACE_DISTANCE_RULES,
   TSHIRT_SIZES,
   calculateAge,
   getAgeCategoryDisplayLabel,
   getAutoAssignedAgeCategory,
-  getCategoryByCode,
+  getAutoAssignedRaceCategory,
 } from '@/lib/marathon';
 
 const INITIAL_FORM = {
@@ -19,7 +19,6 @@ const INITIAL_FORM = {
   dob: '',
   gender: '',
   school: '',
-  category: '',
   tshirtSize: '',
   pledgeAccepted: true,
 };
@@ -32,17 +31,12 @@ const INITIAL_ERRORS = {
   dob: '',
   gender: '',
   school: '',
-  category: '',
   document: '',
   pledgeAccepted: '',
 };
 
-export default function MarathonRegistrationForm({ initialCategory = '', onClose }) {
-  const validInitialDistance = getCategoryByCode(initialCategory)?.value || '';
-  const [formData, setFormData] = useState({
-    ...INITIAL_FORM,
-    category: validInitialDistance,
-  });
+export default function MarathonRegistrationForm({ onClose }) {
+  const [formData, setFormData] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState(INITIAL_ERRORS);
   const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -57,17 +51,6 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
 
   const docInputRef = useRef(null);
 
-  useEffect(() => {
-    const distanceCode = getCategoryByCode(initialCategory)?.value || '';
-    if (distanceCode) {
-      const timer = setTimeout(() => {
-        setFormData((prev) => ({ ...prev, category: distanceCode }));
-        setErrors((prev) => ({ ...prev, category: '' }));
-      }, 0);
-      return () => clearTimeout(timer);
-    }
-  }, [initialCategory]);
-
   const todayString = useMemo(() => {
     const today = new Date();
     const yyyy = today.getFullYear();
@@ -76,8 +59,6 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
     return `${yyyy}-${mm}-${dd}`;
   }, []);
 
-  const selectedCategory = getCategoryByCode(formData.category);
-
   const participantAge = useMemo(
     () => (formData.dob ? calculateAge(formData.dob) : null),
     [formData.dob]
@@ -85,6 +66,11 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
 
   const autoAgeCategory = useMemo(
     () => getAutoAssignedAgeCategory({ dob: formData.dob, gender: formData.gender }),
+    [formData.dob, formData.gender]
+  );
+
+  const autoRaceCategory = useMemo(
+    () => getAutoAssignedRaceCategory({ dob: formData.dob, gender: formData.gender }),
     [formData.dob, formData.gender]
   );
 
@@ -112,12 +98,6 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
     }
 
     setErrors((prev) => ({ ...prev, [name]: '' }));
-    if (submitError) setSubmitError('');
-  };
-
-  const handleSelectDistance = (code) => {
-    setFormData((prev) => ({ ...prev, category: code }));
-    setErrors((prev) => ({ ...prev, category: '' }));
     if (submitError) setSubmitError('');
   };
 
@@ -175,11 +155,6 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
       valid = false;
     }
 
-    if (!formData.category) {
-      newErrors.category = 'Please choose a marathon distance (3 KM – 8 KM).';
-      valid = false;
-    }
-
     if (!docState.uploaded || !docState.url) {
       newErrors.document = 'Please upload your identity proof (Aadhaar / School ID / PAN / Passport).';
       valid = false;
@@ -215,6 +190,7 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
       }
 
       const resolvedAgeCategory = autoAgeCategory?.value || '';
+      const resolvedRaceCategory = autoRaceCategory?.value || '';
 
       const response = await fetch('/api/register', {
         method: 'POST',
@@ -222,6 +198,7 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
         body: JSON.stringify({
           ...formData,
           ageCategory: resolvedAgeCategory,
+          category: resolvedRaceCategory,
           documentUrl: participantDocUrl,
         }),
       });
@@ -237,7 +214,7 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
         fullName: formData.fullName.trim(),
         phone: formData.phone,
         email: formData.email.trim().toLowerCase(),
-        categoryLabel: responseData.categoryLabel || selectedCategory?.label || formData.category,
+        categoryLabel: responseData.categoryLabel || autoRaceCategory?.label || resolvedRaceCategory,
         ageCategoryLabel:
           responseData.ageCategoryLabel ||
           getAgeCategoryDisplayLabel(resolvedAgeCategory, formData.gender) ||
@@ -342,30 +319,31 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
 
   return (
     <form id="marathon-modal-form" onSubmit={handleFormSubmit} noValidate>
-      {/* Quick Distance Selector Pills */}
+      {/* Auto-Assigned Race Distance Rules Strip */}
       <div className="mb-4 p-3 rounded-4 border bg-light">
         <p className="small fw-bold text-uppercase text-secondary mb-2">
-          Select Marathon Distance (Free Entry):
+          Race Distance Tracks (Auto-assigned by Age &amp; Gender):
         </p>
         <div className="d-flex flex-wrap gap-2">
-          {RACE_CATEGORIES.map((cat) => {
-            const isSelected = formData.category === cat.value;
+          {RACE_DISTANCE_RULES.map((rule) => {
+            const isMatched = autoRaceCategory?.value === rule.distanceCode;
+            const hasAssigned = Boolean(autoRaceCategory);
             return (
-              <button
-                key={cat.value}
-                type="button"
-                onClick={() => handleSelectDistance(cat.value)}
-                className="btn btn-sm fw-bold px-3 py-2 rounded-pill d-inline-flex align-items-center gap-2"
+              <span
+                key={rule.key}
+                className="badge rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2"
                 style={{
-                  backgroundColor: isSelected ? cat.badgeColor : '#ffffff',
-                  color: isSelected ? '#ffffff' : cat.badgeColor,
-                  border: `2px solid ${cat.badgeColor}`,
-                  boxShadow: isSelected ? `0 4px 12px ${cat.badgeColor}40` : 'none',
+                  backgroundColor: isMatched ? rule.badgeColor : '#ffffff',
+                  color: isMatched ? '#ffffff' : rule.badgeColor,
+                  border: `1.5px solid ${rule.badgeColor}`,
+                  boxShadow: isMatched ? `0 4px 12px ${rule.badgeColor}40` : 'none',
+                  opacity: !hasAssigned || isMatched ? 1 : 0.42,
+                  fontSize: '0.78rem',
                 }}
               >
                 <i className="fa-solid fa-trophy" aria-hidden="true"></i>
-                <span>{cat.distanceKm} KM</span>
-              </button>
+                <span>{rule.label}</span>
+              </span>
             );
           })}
         </div>
@@ -571,32 +549,60 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
             )}
           </div>
 
-          {/* Marathon Distance */}
+          {/* Marathon Distance (Auto-assigned from Age Category & Gender) */}
           <div className="col-md-6">
             <label className="form-label fw-bold small text-uppercase text-secondary">
-              Marathon Distance Track *
+              Marathon Distance Track (Auto-Assigned) *
             </label>
-            <select
-              name="category"
-              className={`form-select ${errors.category ? 'is-invalid' : ''}`}
-              value={formData.category}
-              onChange={handleInputChange}
-              required
+            <div
+              className="form-control d-flex align-items-center justify-content-between gap-2"
+              style={{
+                backgroundColor: autoRaceCategory ? '#eff6ff' : '#f8fafc',
+                borderColor: autoRaceCategory
+                  ? autoRaceCategory.badgeColor
+                  : errors.dob || errors.gender
+                    ? '#dc3545'
+                    : '#dee2e6',
+                minHeight: '38px',
+              }}
+              aria-live="polite"
             >
-              <option value="">--- Select Distance (3 KM to 8 KM) ---</option>
-              {RACE_CATEGORIES.map((cat) => (
-                <option key={cat.value} value={cat.value}>
-                  {cat.label} ({cat.distanceKm} KM)
-                </option>
-              ))}
-            </select>
-            {errors.category ? (
-              <div className="invalid-feedback">{errors.category}</div>
-            ) : selectedCategory ? (
+              {autoRaceCategory ? (
+                <>
+                  <span className="fw-bold" style={{ color: autoRaceCategory.badgeColor }}>
+                    {autoRaceCategory.label}
+                  </span>
+                  <span
+                    className="badge rounded-pill"
+                    style={{
+                      backgroundColor: autoRaceCategory.badgeColor,
+                      color: '#ffffff',
+                    }}
+                  >
+                    {autoRaceCategory.distanceKm} KM
+                  </span>
+                </>
+              ) : autoAgeCategory && !formData.gender ? (
+                <span className="text-primary small fw-semibold">
+                  Select Gender to assign (6 KM Women / 8 KM Men)
+                </span>
+              ) : formData.dob ? (
+                <span className="text-danger small fw-semibold">
+                  Not eligible (race-day age must be 5–100 yrs)
+                </span>
+              ) : (
+                <span className="text-muted">Auto-selected after entering DOB</span>
+              )}
+            </div>
+            {autoRaceCategory ? (
               <div className="form-text text-primary fw-semibold small">
-                {selectedCategory.description}
+                {autoRaceCategory.description}
               </div>
-            ) : null}
+            ) : (
+              <div className="form-text text-muted small">
+                U14: 3 KM • U17: 4 KM • U19: 5 KM • Open Women: 6 KM • Open Men: 8 KM
+              </div>
+            )}
           </div>
 
           {/* School / College / Club / Locality */}
