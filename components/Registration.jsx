@@ -212,26 +212,25 @@ export default function RegistrationSection() {
                     {/* Age Categories Overview */}
                     <div className="mb-4">
                       <p className="small fw-bold text-uppercase text-secondary mb-2">
-                        Age Categories (Free Entry):
+                        Age Categories (Auto-assigned by DOB):
                       </p>
                       <div className="d-flex flex-wrap gap-2">
                         {AGE_CATEGORIES.map((ageCat) => (
-                          <button
+                          <span
                             key={ageCat.value}
-                            type="button"
-                            onClick={() => openRegistrationModal(ageCat.value)}
-                            className="btn btn-sm fw-bold px-3 py-2 rounded-pill d-inline-flex align-items-center gap-2"
+                            className="badge rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2"
                             style={{
-                              backgroundColor: '#ffffff',
+                              backgroundColor: '#f8fafc',
                               color: ageCat.badgeColor,
-                              border: `2px solid ${ageCat.badgeColor}`,
+                              border: `1.5px solid ${ageCat.badgeColor}`,
+                              fontSize: '0.78rem',
                             }}
                           >
                             <i className="fa-solid fa-trophy" aria-hidden="true"></i>
                             <span>
                               {ageCat.shortLabel} ({ageCat.ageRangeLabel})
                             </span>
-                          </button>
+                          </span>
                         ))}
                       </div>
                     </div>

@@ -3,7 +3,7 @@ import {
   MARATHON_EVENT,
   TSHIRT_SIZES,
   getAgeCategoryDisplayLabel,
-  getAvailableAgeCategories,
+  getAutoAssignedAgeCategory,
   getCategoryByCode,
   getCategoryFeePaise,
   isAllowedAgeCategoryForParticipant,
@@ -53,7 +53,6 @@ export async function POST(request) {
       dob,
       gender,
       school,
-      ageCategory,
       category,
       tshirtSize,
       documentUrl,
@@ -95,11 +94,11 @@ export async function POST(request) {
     }
 
     const resolvedAgeCategory =
-      ageCategory || getAvailableAgeCategories({ dob, gender })[0]?.value || '';
+      getAutoAssignedAgeCategory({ dob, gender })?.value || '';
 
     if (!resolvedAgeCategory || !isAllowedAgeCategoryForParticipant({ dob, gender, ageCategory: resolvedAgeCategory })) {
       return NextResponse.json(
-        { error: 'Selected age category is not eligible for your Date of Birth (minimum age 5 years on race day).' },
+        { error: 'Participant must be between 5 and 100 years old as of race day (27 Dec 2026).' },
         { status: 400 }
       );
     }

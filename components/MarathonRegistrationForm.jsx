@@ -2,16 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AGE_CATEGORIES,
   MARATHON_EVENT,
   RACE_CATEGORIES,
   TSHIRT_SIZES,
   calculateAge,
-  getAgeCategoryByCode,
   getAgeCategoryDisplayLabel,
-  getAvailableAgeCategories,
+  getAutoAssignedAgeCategory,
   getCategoryByCode,
-  isAllowedAgeCategoryForParticipant,
 } from '@/lib/marathon';
 
 const INITIAL_FORM = {
@@ -22,7 +19,6 @@ const INITIAL_FORM = {
   dob: '',
   gender: '',
   school: '',
-  ageCategory: '',
   category: '',
   tshirtSize: '',
   pledgeAccepted: true,
@@ -36,18 +32,16 @@ const INITIAL_ERRORS = {
   dob: '',
   gender: '',
   school: '',
-  ageCategory: '',
   category: '',
   document: '',
   pledgeAccepted: '',
 };
 
 export default function MarathonRegistrationForm({ initialCategory = '', onClose }) {
-  const isInitialAgeCat = Boolean(getAgeCategoryByCode(initialCategory));
+  const validInitialDistance = getCategoryByCode(initialCategory)?.value || '';
   const [formData, setFormData] = useState({
     ...INITIAL_FORM,
-    ageCategory: isInitialAgeCat ? initialCategory : '',
-    category: !isInitialAgeCat && initialCategory ? initialCategory : '',
+    category: validInitialDistance,
   });
   const [errors, setErrors] = useState(INITIAL_ERRORS);
   const [submitError, setSubmitError] = useState('');
@@ -64,15 +58,11 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
   const docInputRef = useRef(null);
 
   useEffect(() => {
-    if (initialCategory) {
+    const distanceCode = getCategoryByCode(initialCategory)?.value || '';
+    if (distanceCode) {
       const timer = setTimeout(() => {
-        if (getAgeCategoryByCode(initialCategory)) {
-          setFormData((prev) => ({ ...prev, ageCategory: initialCategory }));
-          setErrors((prev) => ({ ...prev, ageCategory: '' }));
-        } else {
-          setFormData((prev) => ({ ...prev, category: initialCategory }));
-          setErrors((prev) => ({ ...prev, category: '' }));
-        }
+        setFormData((prev) => ({ ...prev, category: distanceCode }));
+        setErrors((prev) => ({ ...prev, category: '' }));
       }, 0);
       return () => clearTimeout(timer);
     }
@@ -93,14 +83,9 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
     [formData.dob]
   );
 
-  const eligibleAgeCategories = useMemo(
-    () => getAvailableAgeCategories({ dob: formData.dob, gender: formData.gender }),
+  const autoAgeCategory = useMemo(
+    () => getAutoAssignedAgeCategory({ dob: formData.dob, gender: formData.gender }),
     [formData.dob, formData.gender]
-  );
-
-  const selectedAgeCategory = useMemo(
-    () => getAgeCategoryByCode(formData.ageCategory),
-    [formData.ageCategory]
   );
 
   const uploadDoc = async (file, label) => {
@@ -122,25 +107,6 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
       setFormData((prev) => ({ ...prev, [name]: cleanValue }));
     } else if (type === 'checkbox') {
       setFormData((prev) => ({ ...prev, [name]: checked }));
-    } else if (name === 'dob' || name === 'gender') {
-      setFormData((prev) => {
-        const nextDob = name === 'dob' ? value : prev.dob;
-        const nextGender = name === 'gender' ? value : prev.gender;
-        const nextEligible = getAvailableAgeCategories({ dob: nextDob, gender: nextGender });
-        const nextAgeCategory =
-          nextEligible.length === 1
-            ? nextEligible[0].value
-            : nextEligible.some((cat) => cat.value === prev.ageCategory)
-              ? prev.ageCategory
-              : nextEligible[0]?.value || '';
-
-        return {
-          ...prev,
-          [name]: value,
-          ageCategory: nextAgeCategory,
-        };
-      });
-      setErrors((prev) => ({ ...prev, ageCategory: '' }));
     } else {
       setFormData((prev) => ({ ...prev, [name]: value }));
     }
@@ -149,9 +115,9 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
     if (submitError) setSubmitError('');
   };
 
-  const handleSelectAgeCategory = (code) => {
-    setFormData((prev) => ({ ...prev, ageCategory: code }));
-    setErrors((prev) => ({ ...prev, ageCategory: '' }));
+  const handleSelectDistance = (code) => {
+    setFormData((prev) => ({ ...prev, category: code }));
+    setErrors((prev) => ({ ...prev, category: '' }));
     if (submitError) setSubmitError('');
   };
 
@@ -193,8 +159,8 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
       valid = false;
     } else {
       const age = calculateAge(formData.dob);
-      if (age === null || age < 5 || age > 100) {
-        newErrors.dob = 'Participant must be at least 5 years old as of race day (27 Dec 2026).';
+      if (age === null || age < 5 || age > 100 || !autoAgeCategory) {
+        newErrors.dob = 'Participant must be between 5 and 100 years old as of race day (27 Dec 2026).';
         valid = false;
       }
     }
@@ -206,20 +172,6 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
 
     if (!formData.school.trim()) {
       newErrors.school = 'School / College / Club / Locality is required.';
-      valid = false;
-    }
-
-    if (!formData.ageCategory) {
-      newErrors.ageCategory = 'Please enter your Date of Birth to select an eligible age category.';
-      valid = false;
-    } else if (
-      !isAllowedAgeCategoryForParticipant({
-        dob: formData.dob,
-        gender: formData.gender,
-        ageCategory: formData.ageCategory,
-      })
-    ) {
-      newErrors.ageCategory = 'Selected age category does not match your Date of Birth.';
       valid = false;
     }
 
@@ -262,11 +214,14 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
         }));
       }
 
+      const resolvedAgeCategory = autoAgeCategory?.value || '';
+
       const response = await fetch('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
+          ageCategory: resolvedAgeCategory,
           documentUrl: participantDocUrl,
         }),
       });
@@ -285,8 +240,8 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
         categoryLabel: responseData.categoryLabel || selectedCategory?.label || formData.category,
         ageCategoryLabel:
           responseData.ageCategoryLabel ||
-          getAgeCategoryDisplayLabel(formData.ageCategory, formData.gender) ||
-          formData.ageCategory,
+          getAgeCategoryDisplayLabel(resolvedAgeCategory, formData.gender) ||
+          resolvedAgeCategory,
         message: responseData.message,
       });
     } catch (error) {
@@ -387,43 +342,29 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
 
   return (
     <form id="marathon-modal-form" onSubmit={handleFormSubmit} noValidate>
-      {/* Age Category Selector Pills */}
+      {/* Quick Distance Selector Pills */}
       <div className="mb-4 p-3 rounded-4 border bg-light">
         <p className="small fw-bold text-uppercase text-secondary mb-2">
-          Age Categories (Free Entry):
+          Select Marathon Distance (Free Entry):
         </p>
         <div className="d-flex flex-wrap gap-2">
-          {AGE_CATEGORIES.map((ageCat) => {
-            const isSelected = formData.ageCategory === ageCat.value;
-            const hasDob = Boolean(formData.dob);
-            const isEligible =
-              !hasDob || eligibleAgeCategories.some((cat) => cat.value === ageCat.value);
-
+          {RACE_CATEGORIES.map((cat) => {
+            const isSelected = formData.category === cat.value;
             return (
               <button
-                key={ageCat.value}
+                key={cat.value}
                 type="button"
-                disabled={!isEligible}
-                title={
-                  isEligible
-                    ? ageCat.description
-                    : `Requires race-day age ${ageCat.ageRangeLabel}`
-                }
-                onClick={() => handleSelectAgeCategory(ageCat.value)}
+                onClick={() => handleSelectDistance(cat.value)}
                 className="btn btn-sm fw-bold px-3 py-2 rounded-pill d-inline-flex align-items-center gap-2"
                 style={{
-                  backgroundColor: isSelected ? ageCat.badgeColor : '#ffffff',
-                  color: isSelected ? '#ffffff' : ageCat.badgeColor,
-                  border: `2px solid ${ageCat.badgeColor}`,
-                  boxShadow: isSelected ? `0 4px 12px ${ageCat.badgeColor}40` : 'none',
-                  opacity: isEligible ? 1 : 0.42,
-                  cursor: isEligible ? 'pointer' : 'not-allowed',
+                  backgroundColor: isSelected ? cat.badgeColor : '#ffffff',
+                  color: isSelected ? '#ffffff' : cat.badgeColor,
+                  border: `2px solid ${cat.badgeColor}`,
+                  boxShadow: isSelected ? `0 4px 12px ${cat.badgeColor}40` : 'none',
                 }}
               >
                 <i className="fa-solid fa-trophy" aria-hidden="true"></i>
-                <span>
-                  {ageCat.shortLabel} ({ageCat.ageRangeLabel})
-                </span>
+                <span>{cat.distanceKm} KM</span>
               </button>
             );
           })}
@@ -578,41 +519,54 @@ export default function MarathonRegistrationForm({ initialCategory = '', onClose
             </select>
           </div>
 
-          {/* Age Category (Auto-filtered by DOB & Gender) */}
+          {/* Age Category (Auto-assigned from DOB & Gender) */}
           <div className="col-md-6">
             <label className="form-label fw-bold small text-uppercase text-secondary">
-              Age Category *
+              Age Category (Auto-Assigned) *
             </label>
-            <select
-              name="ageCategory"
-              className={`form-select ${errors.ageCategory ? 'is-invalid' : ''}`}
-              value={formData.ageCategory}
-              onChange={handleInputChange}
-              disabled={!formData.dob || eligibleAgeCategories.length === 0}
-              required
+            <div
+              className="form-control d-flex align-items-center justify-content-between gap-2"
+              style={{
+                backgroundColor: autoAgeCategory ? '#f0fdf4' : '#f8fafc',
+                borderColor: autoAgeCategory
+                  ? autoAgeCategory.badgeColor
+                  : errors.dob
+                    ? '#dc3545'
+                    : '#dee2e6',
+                minHeight: '38px',
+              }}
+              aria-live="polite"
             >
-              <option value="">
-                {!formData.dob
-                  ? '--- Enter Date of Birth first ---'
-                  : eligibleAgeCategories.length === 0
-                    ? '--- No eligible age category (5–100 yrs) ---'
-                    : '--- Select Eligible Age Category ---'}
-              </option>
-              {eligibleAgeCategories.map((ageCat) => (
-                <option key={ageCat.value} value={ageCat.value}>
-                  {ageCat.label}
-                </option>
-              ))}
-            </select>
-            {errors.ageCategory ? (
-              <div className="invalid-feedback">{errors.ageCategory}</div>
-            ) : selectedAgeCategory ? (
+              {autoAgeCategory ? (
+                <>
+                  <span className="fw-bold" style={{ color: autoAgeCategory.badgeColor }}>
+                    {autoAgeCategory.label}
+                  </span>
+                  <span
+                    className="badge rounded-pill"
+                    style={{
+                      backgroundColor: autoAgeCategory.badgeColor,
+                      color: '#ffffff',
+                    }}
+                  >
+                    Age {participantAge} yrs
+                  </span>
+                </>
+              ) : formData.dob ? (
+                <span className="text-danger small fw-semibold">
+                  Not eligible (race-day age must be 5–100 yrs)
+                </span>
+              ) : (
+                <span className="text-muted">Enter Date of Birth to auto-detect</span>
+              )}
+            </div>
+            {autoAgeCategory ? (
               <div className="form-text text-success fw-semibold small">
-                {selectedAgeCategory.description}
+                {autoAgeCategory.description}
               </div>
             ) : (
               <div className="form-text text-muted small">
-                Auto-selected from DOB: U14 (5–13), U17 (14–16), U19 (17–18), Open (19–34), Veterans (35–49), Seniors (50+).
+                Automatically assigned from DOB: U14 (5–13), U17 (14–16), U19 (17–18), Open (19–34), Veterans (35–49), Seniors (50+).
               </div>
             )}
           </div>
