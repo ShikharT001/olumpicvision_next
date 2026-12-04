@@ -50,8 +50,9 @@ export async function adminDeleteRow(tableName, idColumn, idValue) {
 
 export async function adminUpdateRow(tableName, idColumn, idValue, payload) {
   await checkAuth();
-  await updateRow(tableName, idColumn, idValue, payload);
+  const res = await updateRow(tableName, idColumn, idValue, payload);
   revalidatePath('/admin');
+  return res;
 }
 
 export async function adminInsertRow(tableName, payload) {
@@ -74,6 +75,7 @@ export async function adminResendConfirmationEmail(registrationId) {
 
 export async function adminRejectParticipation(registrationId, reason) {
   await checkAuth();
-  await rejectParticipation(registrationId, reason);
+  const res = await rejectParticipation(registrationId, reason);
   revalidatePath('/admin');
+  return res;
 }

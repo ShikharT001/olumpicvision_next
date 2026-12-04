@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { adminDeleteRow, adminUpdateRow, adminInsertRow, adminConfirmParticipation, adminRejectParticipation, adminResendConfirmationEmail } from '@/app/admin/actions';
+import { sendMarathonEmailViaEmailJS } from '@/lib/emailjs';
 
 const COMPACT_COLUMNS = new Set([
   'id',
@@ -386,7 +387,17 @@ export default function Admin({ tables = [], logoutAction }) {
         }
 
         if (Object.keys(payload).length > 0) {
-          await adminUpdateRow(active.name, idColumn, originalRow[idColumn], payload);
+          const res = await adminUpdateRow(active.name, idColumn, originalRow[idColumn], payload);
+          if (res?.shouldSendConfirmEmail && res?.emailPayload?.email) {
+            const emailRes = await sendMarathonEmailViaEmailJS({
+              variant: 'confirmed',
+              ...res.emailPayload,
+              emailConfig: res.emailConfig,
+            });
+            if (!emailRes.success) {
+              alert(`Row saved as confirmed, but EmailJS failed to send: ${emailRes.error || 'Unknown error'}`);
+            }
+          }
         }
       }
       setIsAdding(false);
@@ -738,8 +749,17 @@ export default function Admin({ tables = [], logoutAction }) {
                                                 if (!window.confirm(`Confirm participation for ${row.full_name || row.sender_name || 'this participant'}? They will receive a confirmation email.`)) return;
                                                 try {
                                                   const res = await adminConfirmParticipation(row.id || row.registration_id);
-                                                  if (res && res.emailSent === false) {
-                                                    alert(`Participation confirmed, but the confirmation email could not be sent: ${res.emailError || 'Please check email settings.'}`);
+                                                  if (res?.confirmed && res?.emailPayload?.email) {
+                                                    const emailRes = await sendMarathonEmailViaEmailJS({
+                                                      variant: 'confirmed',
+                                                      ...res.emailPayload,
+                                                      emailConfig: res.emailConfig,
+                                                    });
+                                                    if (!emailRes.success) {
+                                                      alert(`Participation confirmed, but EmailJS failed to send: ${emailRes.error || 'Please check EmailJS settings.'}`);
+                                                    }
+                                                  } else if (res?.confirmed && !res?.emailPayload?.email) {
+                                                    alert('Participation confirmed, but no email address is saved for this participant.');
                                                   }
                                                 } catch (err) {
                                                   alert('Failed to confirm: ' + err.message);
@@ -756,7 +776,17 @@ export default function Admin({ tables = [], logoutAction }) {
                                                 if (!window.confirm(`Reject participation for ${name}? They will receive a rejection email.`)) return;
                                                 const reason = window.prompt('Optional: Enter a reason for rejection (leave blank to skip):', '') ?? '';
                                                 try {
-                                                  await adminRejectParticipation(row.id || row.registration_id, reason.trim() || null);
+                                                  const res = await adminRejectParticipation(row.id || row.registration_id, reason.trim() || null);
+                                                  if (res?.rejected && res?.emailPayload?.email) {
+                                                    const emailRes = await sendMarathonEmailViaEmailJS({
+                                                      variant: 'rejected',
+                                                      ...res.emailPayload,
+                                                      emailConfig: res.emailConfig,
+                                                    });
+                                                    if (!emailRes.success) {
+                                                      alert(`Participation rejected, but EmailJS failed to send: ${emailRes.error || 'Please check EmailJS settings.'}`);
+                                                    }
+                                                  }
                                                 } catch (err) {
                                                   alert('Failed to reject: ' + err.message);
                                                 }
@@ -774,10 +804,19 @@ export default function Admin({ tables = [], logoutAction }) {
                                               if (!window.confirm(`Resend confirmation email to ${row.full_name || 'this participant'} (${row.email})?`)) return;
                                               try {
                                                 const res = await adminResendConfirmationEmail(row.id || row.registration_id);
-                                                if (res?.emailSent) {
+                                                if (!res?.emailPayload?.email) {
+                                                  alert('No email address found for this participant.');
+                                                  return;
+                                                }
+                                                const emailRes = await sendMarathonEmailViaEmailJS({
+                                                  variant: 'confirmed',
+                                                  ...res.emailPayload,
+                                                  emailConfig: res.emailConfig,
+                                                });
+                                                if (emailRes.success) {
                                                   alert(`Confirmation email sent to ${row.email}.`);
                                                 } else {
-                                                  alert(`Could not send confirmation email: ${res?.emailError || 'Please check email settings.'}`);
+                                                  alert(`Could not send confirmation email: ${emailRes.error || 'Please check EmailJS settings.'}`);
                                                 }
                                               } catch (err) {
                                                 alert('Failed to resend email: ' + err.message);
