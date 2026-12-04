@@ -229,6 +229,7 @@ export default function MarathonRegistrationForm({ onClose }) {
         tshirtSize: formData.tshirtSize,
         ageCategoryLabel: resolvedAgeCategoryLabel,
         categoryLabel: resolvedCategoryLabel,
+        emailConfig: responseData.emailConfig,
       });
 
       setRegistrationReceipt({

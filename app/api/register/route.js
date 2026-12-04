@@ -197,6 +197,11 @@ export async function POST(request) {
         ageCategoryLabel,
         categoryLabel: categoryInfo?.label || resolvedCategory,
         paymentRequired: false,
+        emailConfig: {
+          serviceId: process.env.EMAILJS_SERVICE_ID || 'service_8ndue9b',
+          templateId: process.env.EMAILJS_TEMPLATE_ID || 'template_gawl4rr',
+          userId: process.env.EMAILJS_USER_ID || process.env.EMAILJS_KEY || '02ihsDXkbXQuyQT1m',
+        },
       });
     } catch (error) {
       await client.query('ROLLBACK');
