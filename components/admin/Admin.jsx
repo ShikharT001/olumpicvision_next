@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { adminDeleteRow, adminUpdateRow, adminInsertRow, adminConfirmParticipation, adminRejectParticipation } from '@/app/admin/actions';
+import { adminDeleteRow, adminUpdateRow, adminInsertRow, adminConfirmParticipation, adminRejectParticipation, adminResendConfirmationEmail } from '@/app/admin/actions';
 
 const COMPACT_COLUMNS = new Set([
   'id',
@@ -765,6 +765,27 @@ export default function Admin({ tables = [], logoutAction }) {
                                               ✕ Reject
                                             </button>
                                           </>
+                                        )}
+                                        {row.registration_status === 'confirmed' && row.email && (
+                                          <button
+                                            style={styles.confirmBtn}
+                                            disabled={isAdding || editingRow.rowIndex !== null}
+                                            onClick={async () => {
+                                              if (!window.confirm(`Resend confirmation email to ${row.full_name || 'this participant'} (${row.email})?`)) return;
+                                              try {
+                                                const res = await adminResendConfirmationEmail(row.id || row.registration_id);
+                                                if (res?.emailSent) {
+                                                  alert(`Confirmation email sent to ${row.email}.`);
+                                                } else {
+                                                  alert(`Could not send confirmation email: ${res?.emailError || 'Please check email settings.'}`);
+                                                }
+                                              } catch (err) {
+                                                alert('Failed to resend email: ' + err.message);
+                                              }
+                                            }}
+                                          >
+                                            ✉ Resend Email
+                                          </button>
                                         )}
                                         <button
                                           style={styles.editBtn}

@@ -33,7 +33,7 @@ export async function logoutAdmin() {
 }
 
 import { revalidatePath } from 'next/cache';
-import { deleteRow, updateRow, insertRow, confirmParticipation, rejectParticipation } from '@/lib/admin-db';
+import { deleteRow, updateRow, insertRow, confirmParticipation, rejectParticipation, resendConfirmationEmail } from '@/lib/admin-db';
 
 async function checkAuth() {
   const cookieStore = await cookies();
@@ -65,6 +65,11 @@ export async function adminConfirmParticipation(registrationId) {
   const res = await confirmParticipation(registrationId);
   revalidatePath('/admin');
   return res;
+}
+
+export async function adminResendConfirmationEmail(registrationId) {
+  await checkAuth();
+  return resendConfirmationEmail(registrationId);
 }
 
 export async function adminRejectParticipation(registrationId, reason) {
