@@ -735,9 +735,12 @@ export default function Admin({ tables = [], logoutAction }) {
                                               style={styles.confirmBtn}
                                               disabled={isAdding || editingRow.rowIndex !== null}
                                               onClick={async () => {
-                                                if (!window.confirm(`Confirm participation for ${row.full_name || row.sender_name || 'this participant'}?`)) return;
+                                                if (!window.confirm(`Confirm participation for ${row.full_name || row.sender_name || 'this participant'}? They will receive a confirmation email.`)) return;
                                                 try {
-                                                  await adminConfirmParticipation(row.id || row.registration_id);
+                                                  const res = await adminConfirmParticipation(row.id || row.registration_id);
+                                                  if (res && res.emailSent === false) {
+                                                    alert(`Participation confirmed, but the confirmation email could not be sent: ${res.emailError || 'Please check email settings.'}`);
+                                                  }
                                                 } catch (err) {
                                                   alert('Failed to confirm: ' + err.message);
                                                 }

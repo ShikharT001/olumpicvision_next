@@ -62,8 +62,9 @@ export async function adminInsertRow(tableName, payload) {
 
 export async function adminConfirmParticipation(registrationId) {
   await checkAuth();
-  await confirmParticipation(registrationId);
+  const res = await confirmParticipation(registrationId);
   revalidatePath('/admin');
+  return res;
 }
 
 export async function adminRejectParticipation(registrationId, reason) {

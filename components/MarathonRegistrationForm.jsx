@@ -9,7 +9,6 @@ import {
   getAutoAssignedAgeCategory,
   getAutoAssignedRaceCategory,
 } from '@/lib/marathon';
-import { sendRegistrationEmailViaEmailJS } from '@/lib/emailjs';
 
 const INITIAL_FORM = {
   fullName: '',
@@ -217,24 +216,6 @@ export default function MarathonRegistrationForm({ onClose }) {
         getAgeCategoryDisplayLabel(resolvedAgeCategory, formData.gender) ||
         resolvedAgeCategory;
 
-      const emailResult = responseData.emailSent
-        ? { success: true }
-        : await sendRegistrationEmailViaEmailJS({
-            id: responseData.id,
-            fullName: formData.fullName.trim(),
-            email: cleanEmail,
-            phone: formData.phone,
-            emergencyContact: formData.emergencyContact,
-            dob: formData.dob,
-            gender: formData.gender,
-            school: formData.school,
-            tshirtSize: formData.tshirtSize,
-            ageCategoryLabel: resolvedAgeCategoryLabel,
-            categoryLabel: resolvedCategoryLabel,
-            categoryCode: resolvedRaceCategory,
-            emailConfig: responseData.emailConfig,
-          });
-
       setRegistrationReceipt({
         id: responseData.id,
         fullName: formData.fullName.trim(),
@@ -243,7 +224,6 @@ export default function MarathonRegistrationForm({ onClose }) {
         categoryLabel: resolvedCategoryLabel,
         ageCategoryLabel: resolvedAgeCategoryLabel,
         message: responseData.message,
-        emailSent: emailResult.success,
       });
     } catch (error) {
       console.error('Registration failed:', error);
@@ -319,14 +299,8 @@ export default function MarathonRegistrationForm({ onClose }) {
           </div>
         </div>
 
-        <p
-          className={`small fw-semibold mb-3 ${
-            registrationReceipt.emailSent ? 'text-success' : 'text-muted'
-          }`}
-        >
-          {registrationReceipt.emailSent
-            ? `Confirmation email sent to ${registrationReceipt.email}.`
-            : 'Your registration is saved. Please note your details above (email notification could not be sent automatically).'}
+        <p className="small fw-semibold mb-3 text-success">
+          Your registration is saved and pending review. We&apos;ll send your confirmation email to {registrationReceipt.email} once the organizing team approves your entry.
         </p>
 
         <div
