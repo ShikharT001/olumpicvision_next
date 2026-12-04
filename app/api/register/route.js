@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { sendRegistrationReceivedEmail } from '@/lib/email';
 import {
   MARATHON_EVENT,
   TSHIRT_SIZES,
@@ -14,7 +15,7 @@ import { getDbClient } from '@/lib/postgres';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
-export const maxDuration = 15;
+export const maxDuration = 25;
 
 let ageCategoryColumnEnsured = false;
 
@@ -187,16 +188,35 @@ export async function POST(request) {
 
       const categoryInfo = getCategoryByCode(resolvedCategory);
       const ageCategoryLabel = getAgeCategoryDisplayLabel(resolvedAgeCategory, gender);
+      const registrationId = result.rows[0].id;
+
+      let emailResult = { success: false };
+      try {
+        emailResult = await sendRegistrationReceivedEmail({
+          id: registrationId,
+          email: trimmedEmail,
+          fullName: trimmedName,
+          mobileNo: cleanPhone,
+          ageCategoryLabel,
+          categoryLabel: categoryInfo?.label || resolvedCategory,
+          categoryCode: resolvedCategory,
+          tshirtSize: tshirtSize || '',
+          school: String(school).trim(),
+        });
+      } catch (emailErr) {
+        console.error('Non-fatal error sending registration email:', emailErr);
+      }
 
       return NextResponse.json({
         success: true,
         message: `Registration submitted for ${MARATHON_EVENT.title} (${ageCategoryLabel} • ${categoryInfo?.label || resolvedCategory})!`,
-        id: result.rows[0].id,
+        id: registrationId,
         submittedAt: result.rows[0].submitted_at,
         ageCategory: resolvedAgeCategory,
         ageCategoryLabel,
         categoryLabel: categoryInfo?.label || resolvedCategory,
         paymentRequired: false,
+        emailSent: Boolean(emailResult?.success),
         emailConfig: {
           serviceId: process.env.EMAILJS_SERVICE_ID || 'service_8ndue9b',
           templateId: process.env.EMAILJS_TEMPLATE_ID || 'template_gawl4rr',

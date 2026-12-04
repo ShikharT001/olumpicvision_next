@@ -217,20 +217,23 @@ export default function MarathonRegistrationForm({ onClose }) {
         getAgeCategoryDisplayLabel(resolvedAgeCategory, formData.gender) ||
         resolvedAgeCategory;
 
-      const emailResult = await sendRegistrationEmailViaEmailJS({
-        id: responseData.id,
-        fullName: formData.fullName.trim(),
-        email: cleanEmail,
-        phone: formData.phone,
-        emergencyContact: formData.emergencyContact,
-        dob: formData.dob,
-        gender: formData.gender,
-        school: formData.school,
-        tshirtSize: formData.tshirtSize,
-        ageCategoryLabel: resolvedAgeCategoryLabel,
-        categoryLabel: resolvedCategoryLabel,
-        emailConfig: responseData.emailConfig,
-      });
+      const emailResult = responseData.emailSent
+        ? { success: true }
+        : await sendRegistrationEmailViaEmailJS({
+            id: responseData.id,
+            fullName: formData.fullName.trim(),
+            email: cleanEmail,
+            phone: formData.phone,
+            emergencyContact: formData.emergencyContact,
+            dob: formData.dob,
+            gender: formData.gender,
+            school: formData.school,
+            tshirtSize: formData.tshirtSize,
+            ageCategoryLabel: resolvedAgeCategoryLabel,
+            categoryLabel: resolvedCategoryLabel,
+            categoryCode: resolvedRaceCategory,
+            emailConfig: responseData.emailConfig,
+          });
 
       setRegistrationReceipt({
         id: responseData.id,
