@@ -9,6 +9,7 @@ import {
   getAutoAssignedAgeCategory,
   getAutoAssignedRaceCategory,
 } from '@/lib/marathon';
+import { sendRegistrationEmailViaEmailJS } from '@/lib/emailjs';
 
 const INITIAL_FORM = {
   fullName: '',
@@ -208,17 +209,37 @@ export default function MarathonRegistrationForm({ onClose }) {
         throw new Error(responseData.error || 'Registration failed. Please try again.');
       }
 
+      const cleanEmail = formData.email.trim().toLowerCase();
+      const resolvedCategoryLabel =
+        responseData.categoryLabel || autoRaceCategory?.label || resolvedRaceCategory;
+      const resolvedAgeCategoryLabel =
+        responseData.ageCategoryLabel ||
+        getAgeCategoryDisplayLabel(resolvedAgeCategory, formData.gender) ||
+        resolvedAgeCategory;
+
+      const emailResult = await sendRegistrationEmailViaEmailJS({
+        id: responseData.id,
+        fullName: formData.fullName.trim(),
+        email: cleanEmail,
+        phone: formData.phone,
+        emergencyContact: formData.emergencyContact,
+        dob: formData.dob,
+        gender: formData.gender,
+        school: formData.school,
+        tshirtSize: formData.tshirtSize,
+        ageCategoryLabel: resolvedAgeCategoryLabel,
+        categoryLabel: resolvedCategoryLabel,
+      });
+
       setRegistrationReceipt({
         id: responseData.id,
         fullName: formData.fullName.trim(),
         phone: formData.phone,
-        email: formData.email.trim().toLowerCase(),
-        categoryLabel: responseData.categoryLabel || autoRaceCategory?.label || resolvedRaceCategory,
-        ageCategoryLabel:
-          responseData.ageCategoryLabel ||
-          getAgeCategoryDisplayLabel(resolvedAgeCategory, formData.gender) ||
-          resolvedAgeCategory,
+        email: cleanEmail,
+        categoryLabel: resolvedCategoryLabel,
+        ageCategoryLabel: resolvedAgeCategoryLabel,
         message: responseData.message,
+        emailSent: emailResult.success,
       });
     } catch (error) {
       console.error('Registration failed:', error);
@@ -281,6 +302,10 @@ export default function MarathonRegistrationForm({ onClose }) {
             <span className="text-muted small">Mobile</span>
             <span className="fw-bold">{registrationReceipt.phone}</span>
           </div>
+          <div className="d-flex justify-content-between py-2 border-bottom">
+            <span className="text-muted small">Email</span>
+            <span className="fw-bold text-break text-end">{registrationReceipt.email}</span>
+          </div>
           <div className="d-flex justify-content-between py-2">
             <span className="text-muted small">Event</span>
             <span className="fw-semibold text-end small">
@@ -289,6 +314,16 @@ export default function MarathonRegistrationForm({ onClose }) {
             </span>
           </div>
         </div>
+
+        <p
+          className={`small fw-semibold mb-3 ${
+            registrationReceipt.emailSent ? 'text-success' : 'text-muted'
+          }`}
+        >
+          {registrationReceipt.emailSent
+            ? `Confirmation email sent to ${registrationReceipt.email}.`
+            : 'Your registration is saved. Please note your details above (email notification could not be sent automatically).'}
+        </p>
 
         <div
           className="rounded-4 p-3 mb-4 mx-auto border"
