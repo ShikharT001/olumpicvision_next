@@ -439,7 +439,7 @@ export default function MarathonRegistrationForm({ onClose }) {
               style={{ fontSize: '0.81rem', lineHeight: 1.5 }}
             >
               <div className="p-2 rounded-3" style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a' }}>
-                🥇 <strong>Top 10:</strong> Cash Prize + Trophy + Medal
+                🥇 <strong>Top 2:</strong> Cash Prize + Trophy + Medal
               </div>
               <div className="p-2 rounded-3" style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a' }}>
                 🎖️ <strong>All:</strong> Participation Finishing Medal &amp; E-Certificate
