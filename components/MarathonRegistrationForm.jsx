@@ -360,6 +360,86 @@ export default function MarathonRegistrationForm({ onClose }) {
     return ruleKey === 'open-women' || ruleKey === 'open-men';
   };
 
+  if (!registrationOpen) {
+    return (
+      <div
+        className="p-4 p-sm-5 rounded-4 text-center border"
+        role="alert"
+        aria-live="polite"
+        style={{
+          background: 'linear-gradient(135deg, #fff7ed 0%, #fef2f2 100%)',
+          borderColor: '#fdba74',
+        }}
+      >
+        <div
+          className="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle shadow-sm"
+          style={{
+            width: 68,
+            height: 68,
+            background: '#dc2626',
+            color: '#ffffff',
+            fontSize: '1.75rem',
+          }}
+        >
+          <i className="fa-solid fa-ban" aria-hidden="true"></i>
+        </div>
+
+        <span
+          className="badge rounded-pill text-uppercase fw-bold px-3 py-2 mb-3"
+          style={{
+            backgroundColor: '#fee2e2',
+            color: '#991b1b',
+            letterSpacing: '0.7px',
+          }}
+        >
+          Registration Disabled
+        </span>
+
+        <h3 className="fw-bold mb-2" style={{ color: '#7c2d12' }}>
+          {MARATHON_EVENT.registrationClosedTitle}
+        </h3>
+
+        <p className="text-secondary mx-auto mb-4" style={{ maxWidth: 520, lineHeight: 1.65 }}>
+          {MARATHON_EVENT.registrationClosedMessage}
+        </p>
+
+        <div
+          className="bg-white rounded-4 p-3 p-sm-4 border mx-auto text-start mb-4"
+          style={{ maxWidth: 520, borderColor: '#fed7aa' }}
+        >
+          <div className="d-flex justify-content-between gap-2 py-2 border-bottom">
+            <span className="text-muted small">Event</span>
+            <span className="fw-bold text-end small text-dark">{MARATHON_EVENT.title}</span>
+          </div>
+          <div className="d-flex justify-content-between gap-2 py-2 border-bottom">
+            <span className="text-muted small">Race Date &amp; Time</span>
+            <span className="fw-semibold text-end small text-dark">
+              {MARATHON_EVENT.dateLabel} • {MARATHON_EVENT.timeLabel}
+            </span>
+          </div>
+          <div className="d-flex justify-content-between gap-2 py-2 border-bottom">
+            <span className="text-muted small">Venue</span>
+            <span className="fw-semibold text-end small text-dark">{MARATHON_EVENT.venue}</span>
+          </div>
+          <div className="d-flex justify-content-between gap-2 pt-2">
+            <span className="text-muted small">Application Status</span>
+            <span className="fw-bold text-danger small">Closed (No New Entries)</span>
+          </div>
+        </div>
+
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn btn-dark rounded-pill px-5 py-2 fw-bold"
+          >
+            Close
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <form id="marathon-modal-form" onSubmit={handleFormSubmit} noValidate>
       {!registrationOpen && (

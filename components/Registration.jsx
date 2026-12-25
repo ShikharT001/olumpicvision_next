@@ -86,7 +86,11 @@ export default function RegistrationSection() {
                       <button
                         type="button"
                         onClick={() => openRegistrationModal()}
-                        title="Click banner to open Marathon Registration Form"
+                        title={
+                          registrationOpen
+                            ? 'Click banner to open Marathon Registration Form'
+                            : 'Click banner to view Applications Closed notice'
+                        }
                         className="border-0 p-0 bg-transparent w-100 d-block"
                         style={{ cursor: 'pointer' }}
                       >
@@ -121,9 +125,20 @@ export default function RegistrationSection() {
                       {registrationOpen ? 'Registration Open • Free Entry' : 'Applications Closed'}
                     </span>
                     {!registrationOpen && (
-                      <div className="alert alert-warning rounded-3 mb-3" role="status">
-                        <strong>Applications are closed.</strong>{' '}
-                        {MARATHON_EVENT.registrationClosedMessage}
+                      <div
+                        className="alert rounded-3 mb-3 d-flex align-items-start gap-2"
+                        role="status"
+                        style={{
+                          background: '#fef2f2',
+                          border: '1px solid #fecaca',
+                          color: '#991b1b',
+                        }}
+                      >
+                        <i className="fa-solid fa-ban mt-1" aria-hidden="true"></i>
+                        <div>
+                          <strong className="d-block">{MARATHON_EVENT.registrationClosedTitle}</strong>
+                          <span>{MARATHON_EVENT.registrationClosedMessage}</span>
+                        </div>
                       </div>
                     )}
                     <h3 className="fw-bold mb-2" style={{ color: '#0b2d6b' }}>
@@ -238,7 +253,7 @@ export default function RegistrationSection() {
                         letterSpacing: '0.8px',
                       }}
                     >
-                      {registrationOpen ? 'Register Now for Marathon 2026' : 'View Registration Status'}
+                      {registrationOpen ? 'Register Now for Marathon 2026' : 'Applications Closed — View Notice'}
                     </button>
                   </div>
                 </div>

@@ -145,7 +145,7 @@ export default function AdModal({ onRegister, onClose }) {
             onClick={handleRegister}
             title={
               registrationOpen
-                ? 'Click to Register for Saphale Lions Hill Marathon 2026'
+                ? 'Click to register for Saphale Lions Hill Marathon 2026'
                 : 'View Saphale Lions Hill Marathon registration status'
             }
             style={{
@@ -163,13 +163,34 @@ export default function AdModal({ onRegister, onClose }) {
               alt={`${MARATHON_EVENT.title} Official Banner`}
               style={{
                 width: '100%',
-                maxHeight: '72vh',
+                maxHeight: registrationOpen ? '72vh' : '58vh',
                 display: 'block',
                 objectFit: 'contain',
                 backgroundColor: '#ffffff',
               }}
             />
           </button>
+
+          {!registrationOpen && (
+            <div
+              role="status"
+              style={{
+                background: '#fef2f2',
+                borderTop: '1px solid #fecaca',
+                borderBottom: '1px solid #fecaca',
+                color: '#991b1b',
+                padding: '10px 18px',
+                fontSize: '0.82rem',
+                lineHeight: 1.45,
+                textAlign: 'center',
+              }}
+            >
+              <strong style={{ display: 'block', color: '#7f1d1d' }}>
+                {MARATHON_EVENT.registrationClosedTitle}
+              </strong>
+              <span>{MARATHON_EVENT.registrationClosedMessage}</span>
+            </div>
+          )}
 
           {/* Bottom Action Bar */}
           <div
@@ -229,7 +250,7 @@ export default function AdModal({ onRegister, onClose }) {
                 boxShadow: '0 6px 20px rgba(250, 204, 21, 0.35)',
               }}
             >
-              {registrationOpen ? 'Register Now' : 'View Registration Status'}
+              {registrationOpen ? 'Register Now' : 'Applications Closed'}
             </button>
           </div>
         </div>

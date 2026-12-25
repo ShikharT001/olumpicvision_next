@@ -13,6 +13,7 @@ import { isMarathonRegistrationOpen } from '@/lib/marathon';
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { openRegistrationModal } = useMarathonModal();
+  const marathonRegistrationOpen = isMarathonRegistrationOpen();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -283,9 +284,9 @@ export default function Home() {
                 className="btn btn-lg"
                 style={{ background: 'var(--accent)', color: 'var(--dark)', fontWeight: 700, borderRadius: 50, padding: '0.85rem 2.25rem' }}
               >
-                {isMarathonRegistrationOpen()
-                  ? 'Register: Saphale Marathon 2026'
-                  : 'View Saphale Marathon Registration Status'}
+                {marathonRegistrationOpen
+                  ? 'Register for Saphale Marathon 2026'
+                  : 'Saphale Marathon — Applications Closed'}
               </button>
               <a href="#contact" className="btn btn-lg btn-outline-light" style={{ fontWeight: 700, borderRadius: 50, padding: '0.85rem 2.25rem' }}>
                 Contact Us

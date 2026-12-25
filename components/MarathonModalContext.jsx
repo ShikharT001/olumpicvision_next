@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import MarathonRegistrationForm from '@/components/MarathonRegistrationForm';
 import MarathonPartnersStrip from '@/components/MarathonPartnersStrip';
-import { MARATHON_EVENT } from '@/lib/marathon';
+import { MARATHON_EVENT, isMarathonRegistrationOpen } from '@/lib/marathon';
 
 const MarathonModalContext = createContext({
   openRegistrationModal: () => {},
@@ -18,6 +18,7 @@ export function useMarathonModal() {
 export function MarathonModalProvider({ children }) {
   const [isOpen, setIsOpen] = useState(false);
   const [initialCategory, setInitialCategory] = useState('');
+  const registrationOpen = isMarathonRegistrationOpen();
 
   const openRegistrationModal = useCallback((categoryCode = '') => {
     setInitialCategory(typeof categoryCode === 'string' ? categoryCode : '');
@@ -86,7 +87,7 @@ export function MarathonModalProvider({ children }) {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={`${MARATHON_EVENT.title} Registration Form`}
+            aria-label={`${MARATHON_EVENT.title} ${registrationOpen ? 'Registration Form' : 'Registration Status'}`}
             onClick={closeRegistrationModal}
             style={{
               position: 'fixed',
@@ -102,7 +103,7 @@ export function MarathonModalProvider({ children }) {
               onClick={(e) => e.stopPropagation()}
               style={{
                 width: '100%',
-                maxWidth: '860px',
+                maxWidth: registrationOpen ? '860px' : '640px',
                 maxHeight: '92vh',
                 display: 'flex',
                 flexDirection: 'column',
@@ -141,7 +142,7 @@ export function MarathonModalProvider({ children }) {
                 <button
                   type="button"
                   onClick={closeRegistrationModal}
-                  aria-label="Close registration form"
+                  aria-label={registrationOpen ? 'Close registration form' : 'Close registration notice'}
                   style={{
                     width: 36,
                     height: 36,

@@ -152,7 +152,7 @@ export default function EventsAndHighlights() {
                             className="btn fw-bold px-4 d-inline-flex align-items-center gap-2"
                             style={{ background: '#facc15', color: '#0f172a', borderRadius: 50 }}
                           >
-                            {registrationOpen ? 'Register Now' : 'View Registration Status'}{' '}
+                            {registrationOpen ? 'Register Now' : 'Applications Closed'}{' '}
                             <i className="fa-solid fa-pen-to-square" aria-hidden="true"></i>
                           </button>
                           <Link

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { v2 as cloudinary } from 'cloudinary';
+import { MARATHON_EVENT, isMarathonRegistrationOpen } from '@/lib/marathon';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -27,6 +28,13 @@ export async function POST(request) {
     const file = formData.get('file');
     const label = String(formData.get('label') || 'document').replace(/[^a-zA-Z0-9_-]/g, '');
     const isAuctionPhoto = label === 'auction-player-photo';
+
+    if (!isAuctionPhoto && !isMarathonRegistrationOpen()) {
+      return NextResponse.json(
+        { error: MARATHON_EVENT.registrationClosedMessage },
+        { status: 410 }
+      );
+    }
 
     if (!file || typeof file === 'string') {
       return NextResponse.json({ error: 'No file provided.' }, { status: 400 });
