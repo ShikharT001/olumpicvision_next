@@ -442,7 +442,7 @@ export default async function EventDetailPage({ params }) {
                 <div className="event-hero-actions">
                     {event.registerHref && (
                       <OpenRegistrationButton className="event-primary-action">
-                        Register Now
+                        View Registration Status
                       </OpenRegistrationButton>
                     )}
                     <a href="#gallery" className={event.registerHref ? 'event-secondary-action' : 'event-primary-action'}>

@@ -3,16 +3,18 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useMarathonModal } from '@/components/MarathonModalContext';
+import { MARATHON_EVENT, isMarathonRegistrationOpen } from '@/lib/marathon';
 
 export default function EventsAndHighlights() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const { openRegistrationModal } = useMarathonModal();
+  const registrationOpen = isMarathonRegistrationOpen();
 
   const eventsData = [
     {
       id: 8,
       title: 'SAPHALE LIONS HILL MARATHON 2026',
-      tag: 'MARATHON • REGISTRATION OPEN',
+      tag: registrationOpen ? 'MARATHON • REGISTRATION OPEN' : 'MARATHON • APPLICATIONS CLOSED',
       bgImage: '/images/Marathon/Banner.jpeg',
       desc: 'Sunday, 27 December 2026 at 6:30 AM • Venue: Rajguru H. M. Pandit Vidyalaya, Saphale (Ghat) • Distances: 3, 4, 5, 6 & 8 KM.',
       href: '/events/saphale-lions-hill-marathon-2026',
@@ -150,7 +152,8 @@ export default function EventsAndHighlights() {
                             className="btn fw-bold px-4 d-inline-flex align-items-center gap-2"
                             style={{ background: '#facc15', color: '#0f172a', borderRadius: 50 }}
                           >
-                            Register Now <i className="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                            {registrationOpen ? 'Register Now' : 'View Registration Status'}{' '}
+                            <i className="fa-solid fa-pen-to-square" aria-hidden="true"></i>
                           </button>
                           <Link
                             href={event.href}
@@ -210,14 +213,16 @@ export default function EventsAndHighlights() {
                       className="announcement-link d-block text-decoration-none overflow-hidden rounded border bg-white h-100"
                     >
                       <div className="announcement-content p-3">
-                        <span className="badge bg-success text-white px-2 py-0.5 rounded-pill text-xs fw-bold mb-1">
-                          REGISTRATION OPEN
+                        <span className={`badge ${registrationOpen ? 'bg-success' : 'bg-secondary'} text-white px-2 py-0.5 rounded-pill text-xs fw-bold mb-1`}>
+                          {registrationOpen ? 'REGISTRATION OPEN' : 'APPLICATIONS CLOSED'}
                         </span>
                         <h4 className="h5 fw-bold mb-1" style={{ color: '#0A3D7A' }}>
                           Saphale Lions Hill Marathon 2026
                         </h4>
                         <p className="mb-0 text-muted small">
-                          27 Dec 2026 • 6:30 AM • 3, 4, 5, 6 &amp; 8 KM tracks. Register online now!
+                          {registrationOpen
+                            ? '27 Dec 2026 • 6:30 AM • 3, 4, 5, 6 & 8 KM tracks. Register online now!'
+                            : MARATHON_EVENT.registrationClosedMessage}
                         </p>
                       </div>
                     </a>

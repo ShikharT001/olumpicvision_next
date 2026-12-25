@@ -7,6 +7,7 @@ import {
   getAutoAssignedRaceCategory,
   getCategoryByCode,
   getCategoryFeePaise,
+  isMarathonRegistrationOpen,
   isAllowedAgeCategoryForParticipant,
   isAllowedCategoryForParticipant,
 } from '@/lib/marathon';
@@ -29,6 +30,13 @@ async function ensureAgeCategoryColumn(client) {
 }
 
 export async function POST(request) {
+  if (!isMarathonRegistrationOpen()) {
+    return NextResponse.json(
+      { error: MARATHON_EVENT.registrationClosedMessage },
+      { status: 410 }
+    );
+  }
+
   const ip = getClientIp(request);
   const { allowed, retryAfter } = checkRateLimit(ip, 'register', 8, 10 * 60_000);
 

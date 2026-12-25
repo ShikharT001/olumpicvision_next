@@ -8,6 +8,7 @@ import {
   getAgeCategoryDisplayLabel,
   getAutoAssignedAgeCategory,
   getAutoAssignedRaceCategory,
+  isMarathonRegistrationOpen,
 } from '@/lib/marathon';
 
 const INITIAL_FORM = {
@@ -35,6 +36,7 @@ const INITIAL_ERRORS = {
 };
 
 export default function MarathonRegistrationForm({ onClose }) {
+  const registrationOpen = isMarathonRegistrationOpen();
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState(INITIAL_ERRORS);
   const [submitError, setSubmitError] = useState('');
@@ -171,6 +173,7 @@ export default function MarathonRegistrationForm({ onClose }) {
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     setSubmitError('');
+    if (!registrationOpen) return;
     if (!validateForm()) return;
 
     setIsSubmitting(true);
@@ -346,6 +349,24 @@ export default function MarathonRegistrationForm({ onClose }) {
 
   return (
     <form id="marathon-modal-form" onSubmit={handleFormSubmit} noValidate>
+      {!registrationOpen && (
+        <div
+          className="alert rounded-4 d-flex align-items-start gap-3 mb-4"
+          role="status"
+          style={{
+            background: '#fff7ed',
+            border: '1px solid #fdba74',
+            color: '#7c2d12',
+          }}
+        >
+          <i className="fa-solid fa-circle-info mt-1" aria-hidden="true"></i>
+          <div>
+            <strong className="d-block mb-1">Applications are closed</strong>
+            <span>{MARATHON_EVENT.registrationClosedMessage}</span>
+          </div>
+        </div>
+      )}
+
       {/* 3-Box Event Categories, Awards & Eligibility Summary Above Form Inputs */}
       <div className="row g-3 mb-4">
         {/* Box 1 – Race Categories */}
@@ -482,7 +503,7 @@ export default function MarathonRegistrationForm({ onClose }) {
         </div>
       )}
 
-      <fieldset disabled={isSubmitting} style={{ border: 0, margin: 0, padding: 0 }}>
+      <fieldset disabled={!registrationOpen || isSubmitting} style={{ border: 0, margin: 0, padding: 0 }}>
         <div className="row g-3">
           {/* Full Name */}
           <div className="col-md-6">
@@ -882,17 +903,24 @@ export default function MarathonRegistrationForm({ onClose }) {
             <button
               type="submit"
               className="btn btn-lg w-100 fw-bold text-uppercase shadow-sm"
-              disabled={isSubmitting || docState.uploading}
+              disabled={!registrationOpen || isSubmitting || docState.uploading}
               style={{
-                background: 'linear-gradient(135deg, #facc15 0%, #f59e0b 100%)',
-                color: '#0f172a',
+                background: registrationOpen
+                  ? 'linear-gradient(135deg, #facc15 0%, #f59e0b 100%)'
+                  : '#e2e8f0',
+                color: registrationOpen ? '#0f172a' : '#475569',
                 border: 'none',
                 borderRadius: '12px',
                 padding: '0.85rem 1.5rem',
                 letterSpacing: '0.8px',
+                cursor: registrationOpen ? 'pointer' : 'not-allowed',
               }}
             >
-              {isSubmitting ? 'Submitting Registration...' : 'Submit Marathon Registration'}
+              {isSubmitting
+                ? 'Submitting Registration...'
+                : registrationOpen
+                  ? 'Submit Marathon Registration'
+                  : 'Applications Closed'}
             </button>
           </div>
         </div>

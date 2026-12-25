@@ -1,13 +1,19 @@
 'use client';
 
 import { useState } from 'react';
-import { AGE_CATEGORIES, MARATHON_EVENT, RACE_DISTANCE_RULES } from '@/lib/marathon';
+import {
+  AGE_CATEGORIES,
+  MARATHON_EVENT,
+  RACE_DISTANCE_RULES,
+  isMarathonRegistrationOpen,
+} from '@/lib/marathon';
 import { useMarathonModal } from '@/components/MarathonModalContext';
 import MarathonPartnersStrip from '@/components/MarathonPartnersStrip';
 
 export default function RegistrationSection() {
   const { openRegistrationModal } = useMarathonModal();
   const [bannerZoomOpen, setBannerZoomOpen] = useState(false);
+  const registrationOpen = isMarathonRegistrationOpen();
 
   return (
     <section
@@ -108,8 +114,14 @@ export default function RegistrationSection() {
                       className="badge text-uppercase fw-bold px-3 py-2 mb-3"
                       style={{ background: '#fef3c7', color: '#92400e', letterSpacing: '0.6px' }}
                     >
-                      Registration Open • Free Entry
+                      {registrationOpen ? 'Registration Open • Free Entry' : 'Applications Closed'}
                     </span>
+                    {!registrationOpen && (
+                      <div className="alert alert-warning rounded-3 mb-3" role="status">
+                        <strong>Applications are closed.</strong>{' '}
+                        {MARATHON_EVENT.registrationClosedMessage}
+                      </div>
+                    )}
                     <h3 className="fw-bold mb-2" style={{ color: '#0b2d6b' }}>
                       {MARATHON_EVENT.theme}
                     </h3>
@@ -222,7 +234,7 @@ export default function RegistrationSection() {
                         letterSpacing: '0.8px',
                       }}
                     >
-                      Register Now for Marathon 2026
+                      {registrationOpen ? 'Register Now for Marathon 2026' : 'View Registration Status'}
                     </button>
                   </div>
                 </div>

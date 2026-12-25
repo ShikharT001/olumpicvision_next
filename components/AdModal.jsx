@@ -8,7 +8,7 @@ import { useMarathonModal } from '@/components/MarathonModalContext';
  * AdModal — First-visit advertisement popup for Saphale Lions Hill Marathon 2026.
  *
  * Props:
- *  onRegister — optional callback fired when the user clicks the banner or "Register Now"
+ *  onRegister — optional callback fired when the user clicks the banner or status button
  *  onClose    — optional callback fired when the user closes the modal
  */
 export default function AdModal({ onRegister, onClose }) {
@@ -142,7 +142,7 @@ export default function AdModal({ onRegister, onClose }) {
           <button
             type="button"
             onClick={handleRegister}
-            title="Click to Register for Saphale Lions Hill Marathon 2026"
+            title="View Saphale Lions Hill Marathon registration status"
             style={{
               display: 'block',
               width: '100%',
@@ -224,7 +224,7 @@ export default function AdModal({ onRegister, onClose }) {
                 boxShadow: '0 6px 20px rgba(250, 204, 21, 0.35)',
               }}
             >
-              Register Now
+              View Registration Status
             </button>
           </div>
         </div>
