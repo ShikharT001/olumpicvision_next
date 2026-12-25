@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import EventGallery from '@/components/EventGallery';
 import OpenRegistrationButton from '@/components/OpenRegistrationButton';
+import { isMarathonRegistrationOpen } from '@/lib/marathon';
 
 // ─── Central event registry ───────────────────────────────────────────────────
 // Add / edit events here. Drop real image paths in when you have them.
@@ -442,7 +443,7 @@ export default async function EventDetailPage({ params }) {
                 <div className="event-hero-actions">
                     {event.registerHref && (
                       <OpenRegistrationButton className="event-primary-action">
-                        View Registration Status
+                        {isMarathonRegistrationOpen() ? 'Register Now' : 'View Registration Status'}
                       </OpenRegistrationButton>
                     )}
                     <a href="#gallery" className={event.registerHref ? 'event-secondary-action' : 'event-primary-action'}>

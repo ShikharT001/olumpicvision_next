@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { MARATHON_EVENT } from '@/lib/marathon';
+import { MARATHON_EVENT, isMarathonRegistrationOpen } from '@/lib/marathon';
 import { useMarathonModal } from '@/components/MarathonModalContext';
 
 /**
@@ -14,6 +14,7 @@ import { useMarathonModal } from '@/components/MarathonModalContext';
 export default function AdModal({ onRegister, onClose }) {
   const [visible, setVisible] = useState(false);
   const { openRegistrationModal } = useMarathonModal();
+  const registrationOpen = isMarathonRegistrationOpen();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -142,7 +143,11 @@ export default function AdModal({ onRegister, onClose }) {
           <button
             type="button"
             onClick={handleRegister}
-            title="View Saphale Lions Hill Marathon registration status"
+            title={
+              registrationOpen
+                ? 'Click to Register for Saphale Lions Hill Marathon 2026'
+                : 'View Saphale Lions Hill Marathon registration status'
+            }
             style={{
               display: 'block',
               width: '100%',
@@ -224,7 +229,7 @@ export default function AdModal({ onRegister, onClose }) {
                 boxShadow: '0 6px 20px rgba(250, 204, 21, 0.35)',
               }}
             >
-              View Registration Status
+              {registrationOpen ? 'Register Now' : 'View Registration Status'}
             </button>
           </div>
         </div>
