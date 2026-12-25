@@ -195,11 +195,12 @@ export async function POST(request) {
 
       const categoryInfo = getCategoryByCode(resolvedCategory);
       const ageCategoryLabel = getAgeCategoryDisplayLabel(resolvedAgeCategory, gender);
+      const registrationId = result.rows[0].id;
 
       return NextResponse.json({
         success: true,
         message: `Registration submitted for ${MARATHON_EVENT.title} (${ageCategoryLabel} • ${categoryInfo?.label || resolvedCategory})!`,
-        id: result.rows[0].id,
+        id: registrationId,
         submittedAt: result.rows[0].submitted_at,
         ageCategory: resolvedAgeCategory,
         ageCategoryLabel,

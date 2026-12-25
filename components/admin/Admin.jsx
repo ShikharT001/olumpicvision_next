@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { adminDeleteRow, adminUpdateRow, adminInsertRow, adminConfirmParticipation, adminRejectParticipation } from '@/app/admin/actions';
+import { adminDeleteRow, adminUpdateRow, adminInsertRow, adminConfirmParticipation, adminRejectParticipation, adminResendConfirmationEmail } from '@/app/admin/actions';
 
 const COMPACT_COLUMNS = new Set([
   'id',
@@ -386,7 +386,10 @@ export default function Admin({ tables = [], logoutAction }) {
         }
 
         if (Object.keys(payload).length > 0) {
-          await adminUpdateRow(active.name, idColumn, originalRow[idColumn], payload);
+          const res = await adminUpdateRow(active.name, idColumn, originalRow[idColumn], payload);
+          if (res && res.emailSent === false) {
+            alert(`Row saved as confirmed, but the confirmation email could not be sent: ${res.emailError || 'Please check EMAIL_USER / EMAIL_PASS settings.'}`);
+          }
         }
       }
       setIsAdding(false);
@@ -735,9 +738,12 @@ export default function Admin({ tables = [], logoutAction }) {
                                               style={styles.confirmBtn}
                                               disabled={isAdding || editingRow.rowIndex !== null}
                                               onClick={async () => {
-                                                if (!window.confirm(`Confirm participation for ${row.full_name || row.sender_name || 'this participant'}?`)) return;
+                                                if (!window.confirm(`Confirm participation for ${row.full_name || row.sender_name || 'this participant'}? They will receive a confirmation email.`)) return;
                                                 try {
-                                                  await adminConfirmParticipation(row.id || row.registration_id);
+                                                  const res = await adminConfirmParticipation(row.id || row.registration_id);
+                                                  if (res && res.emailSent === false) {
+                                                    alert(`Participation confirmed, but the confirmation email could not be sent: ${res.emailError || 'Please check EMAIL_USER / EMAIL_PASS settings.'}`);
+                                                  }
                                                 } catch (err) {
                                                   alert('Failed to confirm: ' + err.message);
                                                 }
@@ -753,7 +759,10 @@ export default function Admin({ tables = [], logoutAction }) {
                                                 if (!window.confirm(`Reject participation for ${name}? They will receive a rejection email.`)) return;
                                                 const reason = window.prompt('Optional: Enter a reason for rejection (leave blank to skip):', '') ?? '';
                                                 try {
-                                                  await adminRejectParticipation(row.id || row.registration_id, reason.trim() || null);
+                                                  const res = await adminRejectParticipation(row.id || row.registration_id, reason.trim() || null);
+                                                  if (res && res.emailSent === false) {
+                                                    alert(`Participation rejected, but the rejection email could not be sent: ${res.emailError || 'Please check EMAIL_USER / EMAIL_PASS settings.'}`);
+                                                  }
                                                 } catch (err) {
                                                   alert('Failed to reject: ' + err.message);
                                                 }
@@ -762,6 +771,27 @@ export default function Admin({ tables = [], logoutAction }) {
                                               ✕ Reject
                                             </button>
                                           </>
+                                        )}
+                                        {row.registration_status === 'confirmed' && row.email && (
+                                          <button
+                                            style={styles.confirmBtn}
+                                            disabled={isAdding || editingRow.rowIndex !== null}
+                                            onClick={async () => {
+                                              if (!window.confirm(`Resend confirmation email to ${row.full_name || 'this participant'} (${row.email})?`)) return;
+                                              try {
+                                                const res = await adminResendConfirmationEmail(row.id || row.registration_id);
+                                                if (res?.emailSent) {
+                                                  alert(`Confirmation email sent to ${row.email}.`);
+                                                } else {
+                                                  alert(`Could not send confirmation email: ${res?.emailError || 'Please check EMAIL_USER / EMAIL_PASS settings.'}`);
+                                                }
+                                              } catch (err) {
+                                                alert('Failed to resend email: ' + err.message);
+                                              }
+                                            }}
+                                          >
+                                            ✉ Resend Email
+                                          </button>
                                         )}
                                         <button
                                           style={styles.editBtn}

@@ -211,16 +211,21 @@ export default function MarathonRegistrationForm({ onClose }) {
         throw new Error(responseData.error || 'Registration failed. Please try again.');
       }
 
+      const cleanEmail = formData.email.trim().toLowerCase();
+      const resolvedCategoryLabel =
+        responseData.categoryLabel || autoRaceCategory?.label || resolvedRaceCategory;
+      const resolvedAgeCategoryLabel =
+        responseData.ageCategoryLabel ||
+        getAgeCategoryDisplayLabel(resolvedAgeCategory, formData.gender) ||
+        resolvedAgeCategory;
+
       setRegistrationReceipt({
         id: responseData.id,
         fullName: formData.fullName.trim(),
         phone: formData.phone,
-        email: formData.email.trim().toLowerCase(),
-        categoryLabel: responseData.categoryLabel || autoRaceCategory?.label || resolvedRaceCategory,
-        ageCategoryLabel:
-          responseData.ageCategoryLabel ||
-          getAgeCategoryDisplayLabel(resolvedAgeCategory, formData.gender) ||
-          resolvedAgeCategory,
+        email: cleanEmail,
+        categoryLabel: resolvedCategoryLabel,
+        ageCategoryLabel: resolvedAgeCategoryLabel,
         message: responseData.message,
       });
     } catch (error) {
@@ -284,6 +289,10 @@ export default function MarathonRegistrationForm({ onClose }) {
             <span className="text-muted small">Mobile</span>
             <span className="fw-bold">{registrationReceipt.phone}</span>
           </div>
+          <div className="d-flex justify-content-between py-2 border-bottom">
+            <span className="text-muted small">Email</span>
+            <span className="fw-bold text-break text-end">{registrationReceipt.email}</span>
+          </div>
           <div className="d-flex justify-content-between py-2">
             <span className="text-muted small">Event</span>
             <span className="fw-semibold text-end small">
@@ -292,6 +301,10 @@ export default function MarathonRegistrationForm({ onClose }) {
             </span>
           </div>
         </div>
+
+        <p className="small fw-semibold mb-3 text-success">
+          Your registration is saved and pending review. We&apos;ll send your confirmation email to {registrationReceipt.email} once the organizing team approves your entry.
+        </p>
 
         <div
           className="rounded-4 p-3 mb-4 mx-auto border"
@@ -447,7 +460,7 @@ export default function MarathonRegistrationForm({ onClose }) {
               style={{ fontSize: '0.81rem', lineHeight: 1.5 }}
             >
               <div className="p-2 rounded-3" style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a' }}>
-                🥇 <strong>Top 10:</strong> Cash Prize + Trophy + Medal
+                🥇 <strong>Top 3:</strong> Cash Prize + Trophy + Medal
               </div>
               <div className="p-2 rounded-3" style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a' }}>
                 🎖️ <strong>All:</strong> Participation Finishing Medal &amp; E-Certificate
