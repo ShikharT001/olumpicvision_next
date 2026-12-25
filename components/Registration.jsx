@@ -112,7 +112,11 @@ export default function RegistrationSection() {
                   <div className="col-12 col-lg-7">
                     <span
                       className="badge text-uppercase fw-bold px-3 py-2 mb-3"
-                      style={{ background: '#fef3c7', color: '#92400e', letterSpacing: '0.6px' }}
+                      style={{
+                        background: registrationOpen ? '#fef3c7' : '#fee2e2',
+                        color: registrationOpen ? '#92400e' : '#991b1b',
+                        letterSpacing: '0.6px',
+                      }}
                     >
                       {registrationOpen ? 'Registration Open • Free Entry' : 'Applications Closed'}
                     </span>
